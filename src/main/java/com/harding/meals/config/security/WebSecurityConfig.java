@@ -72,6 +72,9 @@ public class WebSecurityConfig {
             .cors(withDefaults())
             .logout(logout -> logout.logoutUrl("/auth/logout"))
             .authorizeHttpRequests(authorize -> authorize
+                // Health is public in the first chain. The rest (env, heapdump, ...) shows secrets and
+                // decrypted tokens, and any Google account can sign in.
+                .requestMatchers("/actuator/**").denyAll()
                 .anyRequest().authenticated()
             )
             .oauth2ResourceServer(oauth2 -> oauth2
