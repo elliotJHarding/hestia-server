@@ -1,5 +1,7 @@
 package com.harding.meals.config.security;
 
+import com.harding.meals.entity.agent.AgentTokenClass;
+import com.harding.meals.service.agent.AgentTokenService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,7 +12,10 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -58,6 +63,29 @@ public class WebSecurityConfig {
     }
 
     /**
+     * Security filter chain for the MCP endpoint, used by the household agent only.
+     * The agent signs in with a static agent token, never a session or a member JWT.
+     * Only main tokens reach it for now: it serves read tools only.
+     */
+    @Bean
+    @Order(2)
+    public SecurityFilterChain agentSecurityFilterChain(HttpSecurity http, AgentTokenService agentTokenService) throws Exception {
+        http
+            .securityMatcher("/mcp")
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .addFilterBefore(new AgentTokenAuthenticationFilter(agentTokenService), AnonymousAuthenticationFilter.class)
+            .authorizeHttpRequests(authorize -> authorize
+                .anyRequest().hasAuthority(AgentAuthentication.authorityOf(AgentTokenClass.MAIN))
+            )
+            .exceptionHandling(exceptions -> exceptions
+                .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
+            )
+            .csrf(AbstractHttpConfigurer::disable);
+
+        return http.build();
+    }
+
+    /**
      * Security filter chain for session-authenticated requests (web + mobile hybrid).
      * Lowest priority (@Order(3)) - handles all other requests.
      *
@@ -66,7 +94,7 @@ public class WebSecurityConfig {
      * - Mobile clients: JWT tokens via Bearer header (oauth2ResourceServer)
      */
     @Bean
-    @Order(2)
+    @Order(3)
     public SecurityFilterChain sessionSecurityFilterChain(HttpSecurity http) throws Exception {
         http
             .cors(withDefaults())

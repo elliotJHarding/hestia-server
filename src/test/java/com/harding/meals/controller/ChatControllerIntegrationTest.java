@@ -173,8 +173,4 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
     private static String chatUrl(UUID chat) {
         return "/chat/conversations/" + chat;
     }
-
-    private static String uniqueEmail(String name) {
-        return name + "-" + UUID.randomUUID() + "@test.local";
-    }
 }

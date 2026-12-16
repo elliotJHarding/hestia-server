@@ -12,6 +12,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.util.UUID;
+
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
@@ -86,6 +88,13 @@ public abstract class BaseControllerTest extends BaseIntegrationTest {
      */
     protected <T> T fromJson(String json, Class<T> clazz) throws Exception {
         return objectMapper.readValue(json, clazz);
+    }
+
+    /**
+     * An email that no other test uses. Tests that do not roll back need it, because user emails are unique.
+     */
+    protected static String uniqueEmail(String name) {
+        return name + "-" + UUID.randomUUID() + "@test.local";
     }
 
     /**

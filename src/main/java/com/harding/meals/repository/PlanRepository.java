@@ -7,6 +7,7 @@ import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.PagingAndSortingRepository;
 
 import java.time.LocalDate;
+import com.harding.meals.entity.user.FamilyGroup;
 import java.util.List;
 
 public interface PlanRepository extends PagingAndSortingRepository<Plan, Long>, CrudRepository<Plan, Long> {
@@ -24,4 +25,7 @@ public interface PlanRepository extends PagingAndSortingRepository<Plan, Long>, 
     List<Plan> findByFamilyGroupAndDateBetween(LocalDate startDate, LocalDate endDate, AppUser user);
 
     void deleteAllByUserAndDate(AppUser user, LocalDate date);
+
+    @Query("from Plan plan where plan.user.familyGroup = :household and plan.date between :start and :end order by plan.date")
+    List<Plan> findAllByHouseholdAndDateBetween(FamilyGroup household, LocalDate start, LocalDate end);
 }

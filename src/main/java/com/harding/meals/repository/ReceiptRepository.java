@@ -5,6 +5,8 @@ import com.harding.meals.entity.user.AppUser;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
 
+import com.harding.meals.entity.user.FamilyGroup;
+import java.time.LocalDate;
 import java.util.List;
 
 public interface ReceiptRepository extends CrudRepository<Receipt, Long> {
@@ -17,4 +19,7 @@ public interface ReceiptRepository extends CrudRepository<Receipt, Long> {
             order by receipt.orderDate desc
             """)
     List<Receipt> findByFamilyGroup(AppUser user);
+
+    @Query("from Receipt receipt where receipt.user.familyGroup = :household and receipt.orderDate >= :since order by receipt.orderDate desc")
+    List<Receipt> findAllByHouseholdSince(FamilyGroup household, LocalDate since);
 }

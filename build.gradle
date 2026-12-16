@@ -51,6 +51,9 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'org.springframework.session:spring-session-data-redis'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    // MCP server for the household agent (stateless Streamable HTTP over a servlet)
+    implementation 'io.modelcontextprotocol.sdk:mcp-core:2.2.1'
+    implementation 'io.modelcontextprotocol.sdk:mcp-json-jackson2:2.2.1'
     annotationProcessor 'org.mapstruct:mapstruct-processor:1.5.5.Final'
     runtimeOnly 'org.postgresql:postgresql'
     runtimeOnly 'com.h2database:h2'
