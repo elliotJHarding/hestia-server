@@ -2,7 +2,9 @@ package com.harding.meals.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.harding.meals.config.security.AgentAuthentication;
-import com.harding.meals.service.mcp.HouseholdReadTools;
+import com.harding.meals.service.mcp.McpToolSet;
+import com.harding.meals.service.mcp.McpTools;
+import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.McpServer;
@@ -15,6 +17,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -32,7 +35,7 @@ public class McpServerConfig {
                 .jsonMapper(new JacksonMcpJsonMapper(objectMapper))
                 .messageEndpoint(MCP_PATH)
                 .contextExtractor(request -> McpTransportContext.create(
-                        Map.of(HouseholdReadTools.HOUSEHOLD_ID, signedInAgent().householdId())))
+                        Map.of(McpTools.HOUSEHOLD_ID, signedInAgent().householdId())))
                 .build();
     }
 
@@ -43,13 +46,15 @@ public class McpServerConfig {
 
     @Bean(destroyMethod = "close")
     McpStatelessSyncServer mcpServer(HttpServletStatelessServerTransport transport, ObjectMapper objectMapper,
-                                     HouseholdReadTools readTools) {
+                                     List<McpToolSet> toolSets) {
+        List<SyncToolSpecification> tools = toolSets.stream().flatMap(toolSet -> toolSet.tools().stream()).toList();
         return McpServer.sync(transport)
                 .serverInfo("hestia", "0.1.0")
-                .instructions("Hestia holds one household's data. Every tool reads the household of your token only.")
+                .instructions("Hestia holds one household's data. Every tool reads or writes the household of your token only. "
+                        + "Record tools write at once, with no approval; members see each change in the app.")
                 .jsonMapper(new JacksonMcpJsonMapper(objectMapper))
                 .capabilities(ServerCapabilities.builder().tools(false).build())
-                .tools(readTools.all())
+                .tools(tools)
                 .build();
     }
 

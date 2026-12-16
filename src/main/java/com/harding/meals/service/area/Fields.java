@@ -1,0 +1,88 @@
+package com.harding.meals.service.area;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * The checks on what members and the agent write to an area. Each check names the field in its message,
+ * because the agent reads the message and corrects its call.
+ */
+final class Fields {
+
+    static final int TEXT_LENGTH = 200;
+    static final int LONG_TEXT_LENGTH = 2_000;
+
+    private Fields() {
+    }
+
+    static String required(String field, String value) {
+        String text = optional(field, value);
+        if (text == null) {
+            throw new IllegalArgumentException(field + " is required.");
+        }
+        return text;
+    }
+
+    static String optional(String field, String value) {
+        return withMaxLength(field, value, TEXT_LENGTH);
+    }
+
+    static String requiredLong(String field, String value) {
+        String text = optionalLong(field, value);
+        if (text == null) {
+            throw new IllegalArgumentException(field + " is required.");
+        }
+        return text;
+    }
+
+    static String optionalLong(String field, String value) {
+        return withMaxLength(field, value, LONG_TEXT_LENGTH);
+    }
+
+    static Integer notNegative(String field, Integer value) {
+        if (value != null && value < 0) {
+            throw new IllegalArgumentException(field + " cannot be negative.");
+        }
+        return value;
+    }
+
+    static BigDecimal notNegative(String field, BigDecimal value) {
+        if (value != null && value.signum() < 0) {
+            throw new IllegalArgumentException(field + " cannot be negative.");
+        }
+        return value;
+    }
+
+    static <T> T required(String field, T value) {
+        if (value == null) {
+            throw new IllegalArgumentException(field + " is required.");
+        }
+        return value;
+    }
+
+    /** The list, or an empty list for null. */
+    static <T> List<T> atMost(String field, List<T> values, int max) {
+        if (values == null) {
+            return List.of();
+        }
+        if (values.size() > max) {
+            throw new IllegalArgumentException("%s has %d entries. The limit is %d.".formatted(field, values.size(), max));
+        }
+        if (values.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException(field + " has an empty entry.");
+        }
+        return values;
+    }
+
+    private static String withMaxLength(String field, String value, int max) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String text = value.strip();
+        if (text.length() > max) {
+            throw new IllegalArgumentException("%s has %d characters. The limit is %d.".formatted(field, text.length(), max));
+        }
+        return text;
+    }
+}

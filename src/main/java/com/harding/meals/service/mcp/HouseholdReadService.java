@@ -1,6 +1,5 @@
 package com.harding.meals.service.mcp;
 
-import com.harding.meals.dto.CalendarEventDto;
 import com.harding.meals.entity.meal.Meal;
 import com.harding.meals.entity.meal.MealTag;
 import com.harding.meals.entity.meal.ingredient.Ingredient;
@@ -12,48 +11,36 @@ import com.harding.meals.entity.user.AppUser;
 import com.harding.meals.entity.user.FamilyGroup;
 import com.harding.meals.repository.*;
 import com.harding.meals.repository.PlanMealRepository.LastPlanned;
-import com.harding.meals.service.calendar.CalendarService;
 import com.harding.meals.service.mcp.HouseholdViews.*;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
 
-import static java.util.Comparator.comparing;
 import static java.util.stream.Collectors.toMap;
 
 /** Reads one household's data for the agent. Every read is scoped to the household of the agent token. */
 @Service
 public class HouseholdReadService {
 
-    private static final Logger log = LoggerFactory.getLogger(HouseholdReadService.class);
-
     private final FamilyGroupRepository householdRepository;
-    private final AppUserRepository memberRepository;
     private final PlanRepository planRepository;
     private final PlanMealRepository planMealRepository;
     private final MealRepository mealRepository;
     private final ReceiptRepository receiptRepository;
-    private final CalendarService calendarService;
 
-    public HouseholdReadService(FamilyGroupRepository householdRepository, AppUserRepository memberRepository,
-                                PlanRepository planRepository, PlanMealRepository planMealRepository,
-                                MealRepository mealRepository, ReceiptRepository receiptRepository,
-                                CalendarService calendarService) {
+    public HouseholdReadService(FamilyGroupRepository householdRepository, PlanRepository planRepository,
+                                PlanMealRepository planMealRepository, MealRepository mealRepository,
+                                ReceiptRepository receiptRepository) {
         this.householdRepository = householdRepository;
-        this.memberRepository = memberRepository;
         this.planRepository = planRepository;
         this.planMealRepository = planMealRepository;
         this.mealRepository = mealRepository;
         this.receiptRepository = receiptRepository;
-        this.calendarService = calendarService;
     }
 
     /** The Monday-to-Sunday week that holds the given date. */
@@ -124,54 +111,6 @@ public class HouseholdReadService {
                         item.isHousehold(), item.getSubstitutedFrom()))
                 .toList();
         return new Order(receipt.getOrderDate(), receipt.getOrderReference(), receipt.getTotal(), items);
-    }
-
-    /**
-     * Merges the chosen calendars of every member. Not transactional: it calls Google for each member.
-     * An event in two members' calendars shows once, with both members.
-     */
-    public HouseholdViews.Calendar calendar(UUID householdId, LocalDate from, LocalDate to) {
-        Map<EventKey, List<String>> membersByEvent = new LinkedHashMap<>();
-        Map<EventKey, CalendarEventDto> eventsByKey = new HashMap<>();
-        List<String> membersNotIncluded = new ArrayList<>();
-
-        for (AppUser member : memberRepository.findAllByFamilyGroup(household(householdId))) {
-            Optional<List<CalendarEventDto>> events = eventsOf(member, from, to);
-            if (events.isEmpty()) {
-                membersNotIncluded.add(nameOf(member));
-                continue;
-            }
-            for (CalendarEventDto event : events.get()) {
-                EventKey key = new EventKey(event.getName(), event.getTime());
-                eventsByKey.putIfAbsent(key, event);
-                membersByEvent.computeIfAbsent(key, unused -> new ArrayList<>()).add(nameOf(member));
-            }
-        }
-
-        List<CalendarEvent> events = membersByEvent.entrySet().stream()
-                .map(entry -> calendarEvent(eventsByKey.get(entry.getKey()), entry.getValue()))
-                .sorted(comparing(CalendarEvent::start, Comparator.nullsLast(Comparator.naturalOrder())))
-                .toList();
-        return new HouseholdViews.Calendar(from, to, events, membersNotIncluded);
-    }
-
-    private record EventKey(String title, OffsetDateTime start) {
-    }
-
-    private static CalendarEvent calendarEvent(CalendarEventDto event, List<String> members) {
-        return new CalendarEvent(event.getName(), event.getTime(), Boolean.TRUE.equals(event.getAllDay()), members);
-    }
-
-    private Optional<List<CalendarEventDto>> eventsOf(AppUser member, LocalDate from, LocalDate to) {
-        if (!calendarService.isAuthorized(member)) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(calendarService.findAllEvents(member, from, to));
-        } catch (Exception e) {
-            log.warn("Could not read the calendars of member {} for the agent", member.getId(), e);
-            return Optional.empty();
-        }
     }
 
     private FamilyGroup household(UUID householdId) {

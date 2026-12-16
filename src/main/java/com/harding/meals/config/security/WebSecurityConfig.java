@@ -65,7 +65,7 @@ public class WebSecurityConfig {
     /**
      * Security filter chain for the MCP endpoint, used by the household agent only.
      * The agent signs in with a static agent token, never a session or a member JWT.
-     * Only main tokens reach it for now: it serves read tools only.
+     * Only main tokens reach it for now: it serves the read and record tools, and no reader tools yet.
      */
     @Bean
     @Order(2)

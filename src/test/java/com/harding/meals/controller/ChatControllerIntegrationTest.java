@@ -2,12 +2,17 @@ package com.harding.meals.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.harding.meals.base.BaseControllerTest;
+import com.harding.meals.dto.area.AreaDtos.NewArea;
+import com.harding.meals.entity.area.AreaIcon;
 import com.harding.meals.entity.user.AppUser;
+import com.harding.meals.service.area.Actor;
+import com.harding.meals.service.area.CustomAreaService;
 import com.harding.meals.service.agent.A2aClient;
 import com.harding.meals.service.agent.A2aTask;
 import com.harding.meals.service.agent.AgentUnavailableException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Propagation;
@@ -15,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -40,6 +46,9 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
 
     @MockitoBean
     private A2aClient a2aClient;
+
+    @Autowired
+    private CustomAreaService customAreas;
 
     private AppUser alex;
 
@@ -81,6 +90,22 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
         verify(a2aClient).sendMessage(eq(contextId), anyString(),
                 eq("[Hestia app chat. Member: Alex. Area: insurance.]%n%nFind our renewal".formatted()));
         verify(a2aClient).sendMessage(eq(contextId), anyString(), eq("Thanks"));
+    }
+
+    @Test
+    void aChatInAnAreaThatTheAgentMadeTellsTheAgentWhatTheAreaIsFor() throws Exception {
+        agentReplies("Noted.");
+        AppUser sam = createTestUserWithFamily(uniqueEmail("sam"), "Sam", createTestFamilyGroup("Harding"));
+        customAreas.create(sam.getFamilyGroup().getUuid(),
+                new NewArea("pets", "Pets", AreaIcon.PAW, "Keep track of the pets.", List.of()), Actor.AGENT);
+        UUID chat = startChat(sam, "pets");
+
+        send(chat, sam, "When is Biscuit's jab?");
+        awaitReply(chat, sam);
+
+        verify(a2aClient).sendMessage(anyString(), anyString(), eq(
+                "[Hestia app chat. Member: Sam. Area: pets, which you made: Pets. Its purpose: Keep track of the pets.]%n%nWhen is Biscuit's jab?"
+                        .formatted()));
     }
 
     @Test

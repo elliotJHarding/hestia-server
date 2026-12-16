@@ -3,7 +3,6 @@ package com.harding.meals.service.mcp;
 import com.harding.meals.entity.meal.Effort;
 
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
@@ -41,16 +40,5 @@ public final class HouseholdViews {
 
     /** nonFood marks cleaning products, toiletries and other items that are not food. */
     public record OrderItem(String name, Integer quantity, Double totalPrice, boolean nonFood, String substitutedFrom) {
-    }
-
-    /**
-     * Events from the calendars that each member chose. membersNotIncluded names members
-     * whose calendars could not be read, for example because they did not link Google.
-     */
-    public record Calendar(LocalDate from, LocalDate to, List<CalendarEvent> events, List<String> membersNotIncluded) {
-    }
-
-    /** members names every member whose calendars hold this event. */
-    public record CalendarEvent(String title, OffsetDateTime start, boolean allDay, List<String> members) {
     }
 }

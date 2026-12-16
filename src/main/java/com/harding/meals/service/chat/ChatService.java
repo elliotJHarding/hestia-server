@@ -5,6 +5,7 @@ import com.harding.meals.entity.chat.ChatMessage;
 import com.harding.meals.entity.user.AppUser;
 import com.harding.meals.repository.ChatConversationRepository;
 import com.harding.meals.repository.ChatMessageRepository;
+import com.harding.meals.repository.CustomAreaRepository;
 import com.harding.meals.service.chat.AgentReplyWorker.AgentRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -22,13 +23,16 @@ public class ChatService {
     private final ChatConversationRepository conversationRepository;
     private final ChatMessageRepository messageRepository;
     private final AgentReplyWorker agentReplyWorker;
+    private final CustomAreaRepository customAreaRepository;
 
     public ChatService(ChatConversationRepository conversationRepository,
                        ChatMessageRepository messageRepository,
-                       AgentReplyWorker agentReplyWorker) {
+                       AgentReplyWorker agentReplyWorker,
+                       CustomAreaRepository customAreaRepository) {
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.agentReplyWorker = agentReplyWorker;
+        this.customAreaRepository = customAreaRepository;
     }
 
     public ChatConversation startConversation(AppUser owner, String area) {
@@ -68,11 +72,25 @@ public class ChatService {
         return conversation;
     }
 
-    /** The agent sees each conversation as a new session, so it is told who is asking until it first replies. */
-    private static String withChatContext(AppUser member, ChatConversation conversation, String text) {
-        String area = conversation.getArea() != null ? conversation.getArea() : "none";
+    /**
+     * The agent sees each conversation as a new session, so it is told who is asking until it first replies.
+     * A chat in an area that the agent made also carries that area's name and purpose.
+     */
+    private String withChatContext(AppUser member, ChatConversation conversation, String text) {
         return "[Hestia app chat. Member: %s. Area: %s.]%n%n%s"
-                .formatted(member.getPublicDetails().getName(), area, text);
+                .formatted(member.getPublicDetails().getName(), areaContext(member, conversation.getArea()), text);
+    }
+
+    private String areaContext(AppUser member, String area) {
+        if (area == null) {
+            return "none";
+        }
+        if (member.getFamilyGroup() == null) {
+            return area;
+        }
+        return customAreaRepository.findByHouseholdAndKey(member.getFamilyGroup(), area)
+                .map(custom -> "%s, which you made: %s. Its purpose: %s".formatted(area, custom.getName(), custom.getPurpose().replaceAll("\\.+$", "")))
+                .orElse(area);
     }
 
     private static void afterCommit(Runnable action) {

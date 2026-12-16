@@ -15,13 +15,7 @@ import com.harding.meals.repository.AgentTokenRepository;
 import com.harding.meals.repository.ReceiptRepository;
 import com.harding.meals.service.agent.AgentTokenService;
 import com.harding.meals.service.calendar.CalendarService;
-import io.modelcontextprotocol.client.McpClient;
-import io.modelcontextprotocol.client.McpSyncClient;
-import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
-import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
-import io.modelcontextprotocol.spec.McpSchema.TextContent;
-import io.modelcontextprotocol.spec.McpSchema.Tool;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -78,7 +72,7 @@ class McpReadToolsIntegrationTest extends BaseControllerTest {
     private AppUser alex;
     private AppUser sam;
     private AppUser otherHouseholdMember;
-    private McpSyncClient agent;
+    private McpTestClient agent;
 
     @BeforeEach
     void setUp() {
@@ -111,10 +105,11 @@ class McpReadToolsIntegrationTest extends BaseControllerTest {
     }
 
     @Test
-    void theAgentSeesTheFourReadTools() {
-        List<String> tools = agent.listTools().tools().stream().map(Tool::name).toList();
-
-        assertThat(tools).containsExactlyInAnyOrder("get_week", "list_meals", "get_purchase_history", "get_calendar_events");
+    void theAgentSeesTheReadAndRecordToolsButNoDeleteTool() {
+        assertThat(agent.toolNames()).containsExactlyInAnyOrder(
+                "get_week", "list_meals", "get_purchase_history", "get_calendar_events",
+                "list_vehicles", "list_insurance_policies", "list_areas", "get_upcoming_dates",
+                "save_vehicle", "save_insurance_policy", "create_area", "update_area", "set_area_blocks");
     }
 
     @Test
@@ -202,9 +197,9 @@ class McpReadToolsIntegrationTest extends BaseControllerTest {
         CallToolResult tooLong = callTool("get_calendar_events", Map.of("from", "2026-12-01", "to", "2027-03-01"));
 
         assertThat(notADate.isError()).isTrue();
-        assertThat(textOf(notADate)).isEqualTo("date must be an ISO date like 2026-12-16, not 'next tuesday'.");
+        assertThat(McpTestClient.textOf(notADate)).isEqualTo("date must be an ISO date like 2026-12-16, not 'next tuesday'.");
         assertThat(tooLong.isError()).isTrue();
-        assertThat(textOf(tooLong)).isEqualTo("The range 2026-12-01 to 2027-03-01 is more than 31 days.");
+        assertThat(McpTestClient.textOf(tooLong)).isEqualTo("The range 2026-12-01 to 2027-03-01 is more than 31 days.");
     }
 
     @Test
@@ -228,36 +223,20 @@ class McpReadToolsIntegrationTest extends BaseControllerTest {
 
     // --- MCP calls
 
-    private McpSyncClient connect(String token) {
-        McpSyncClient client = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:" + port)
-                        .endpoint(mcpPath())
-                        .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + token))
-                        .build())
-                .build();
-        client.initialize();
-        return client;
-    }
-
     private String mcpPath() {
         return contextPath + "/mcp";
     }
 
+    private McpTestClient connect(String token) {
+        return new McpTestClient("http://localhost:" + port, mcpPath(), token, objectMapper);
+    }
+
     private JsonNode call(String tool, Map<String, Object> arguments) {
-        CallToolResult result = callTool(tool, arguments);
-        assertThat(result.isError()).as(textOf(result)).isNotEqualTo(true);
-        try {
-            return objectMapper.readTree(textOf(result));
-        } catch (Exception e) {
-            throw new AssertionError("The result of %s is not JSON: %s".formatted(tool, textOf(result)), e);
-        }
+        return agent.call(tool, arguments);
     }
 
     private CallToolResult callTool(String tool, Map<String, Object> arguments) {
-        return agent.callTool(new CallToolRequest(tool, arguments));
-    }
-
-    private static String textOf(CallToolResult result) {
-        return ((TextContent) result.content().get(0)).text();
+        return agent.callTool(tool, arguments);
     }
 
     /** A JSON-RPC tools/list request with no MCP client, to read the HTTP status. */
