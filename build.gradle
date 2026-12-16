@@ -75,10 +75,6 @@ tasks.named('test') {
 tasks.named("bootBuildImage") {
     imageName = "grubplanner.co.uk:32000/meals:latest"
     publish = true
-    environment = [
-            "BPE_DELIM_JAVA_TOOL_OPTIONS": " ",
-            "BPE_APPEND_JAVA_TOOL_OPTIONS": "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
-    ]
     docker {
         publishRegistry {
             url = "grubplanner.co.uk:32000"
