@@ -1,0 +1,57 @@
+package com.harding.meals.controller;
+
+import com.harding.meals.dto.chat.ChatDtos.Conversation;
+import com.harding.meals.dto.chat.ChatDtos.ConversationSummary;
+import com.harding.meals.dto.chat.ChatDtos.SendMessageRequest;
+import com.harding.meals.dto.chat.ChatDtos.StartConversationRequest;
+import com.harding.meals.entity.user.AppUser;
+import com.harding.meals.service.chat.ChatService;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * A member's chats with the household agent. Replies arrive asynchronously:
+ * poll a conversation until {@code awaitingReply} is false.
+ */
+@RestController
+@RequestMapping("/chat/conversations")
+public class ChatController {
+
+    private static final int MAX_MESSAGE_LENGTH = 8_000;
+
+    private final ChatService chatService;
+
+    public ChatController(ChatService chatService) {
+        this.chatService = chatService;
+    }
+
+    @GetMapping
+    List<ConversationSummary> list(@AuthenticationPrincipal AppUser member) {
+        return chatService.conversationsOf(member).stream().map(ConversationSummary::of).toList();
+    }
+
+    @PostMapping
+    Conversation start(@AuthenticationPrincipal AppUser member, @RequestBody(required = false) StartConversationRequest request) {
+        String area = request != null ? request.area() : null;
+        return Conversation.of(chatService.startConversation(member, area));
+    }
+
+    @GetMapping("/{id}")
+    Conversation get(@AuthenticationPrincipal AppUser member, @PathVariable UUID id) {
+        return Conversation.of(chatService.conversationOf(member, id));
+    }
+
+    @PostMapping("/{id}/messages")
+    Conversation send(@AuthenticationPrincipal AppUser member, @PathVariable UUID id, @RequestBody SendMessageRequest request) {
+        String text = request.text() == null ? "" : request.text().strip();
+        if (text.isEmpty() || text.length() > MAX_MESSAGE_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A message needs 1 to " + MAX_MESSAGE_LENGTH + " characters");
+        }
+        return Conversation.of(chatService.send(member, id, text));
+    }
+}

@@ -1,15 +1,17 @@
 package com.harding.meals.controller;
 
-import com.harding.meals.dto.AppUserDto;
+import com.harding.meals.dto.LoginResponse;
 import com.harding.meals.entity.user.AppUser;
 import com.harding.meals.entity.user.PublicDetails;
 import com.harding.meals.mapping.UserMapper;
 import com.harding.meals.repository.AppUserRepository;
+import com.harding.meals.service.auth.JwtTokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
@@ -32,7 +34,9 @@ import static java.util.Objects.isNull;
  * never enabled in deployed environments.
  *
  * Establishes the session exactly as AuthController.login does (security
- * context saved to the HTTP session).
+ * context saved to the HTTP session). A mobile client (X-Client-Type: mobile)
+ * also gets the JWT pair, as from AuthController.login, so the Expo app can
+ * sign in against a local server, where Google sign-in cannot work.
  */
 @RestController
 @RequestMapping("/auth")
@@ -48,14 +52,16 @@ public class DevAuthController {
 
     private final AppUserRepository appUserRepository;
     private final UserMapper userMapper;
+    private final JwtTokenService jwtTokenService;
 
-    public DevAuthController(AppUserRepository appUserRepository, UserMapper userMapper) {
+    public DevAuthController(AppUserRepository appUserRepository, UserMapper userMapper, JwtTokenService jwtTokenService) {
         this.appUserRepository = appUserRepository;
         this.userMapper = userMapper;
+        this.jwtTokenService = jwtTokenService;
     }
 
     @PostMapping("/dev-login")
-    public AppUserDto devLogin(@RequestParam String email,
+    public ResponseEntity<?> devLogin(@RequestParam String email,
                                HttpServletRequest request,
                                HttpServletResponse response) {
         log.warn("DEV LOGIN for {} — localdev profile only", email);
@@ -80,6 +86,16 @@ public class DevAuthController {
         securityContextHolderStrategy.setContext(context);
         securityContextRepository.saveContext(context, request, response);
 
-        return userMapper.toDto(user.getPublicDetails());
+        if ("mobile".equalsIgnoreCase(request.getHeader("X-Client-Type"))) {
+            JwtTokenService.TokenPair tokenPair = jwtTokenService.generateTokenPair(user, request);
+            return ResponseEntity.ok(new LoginResponse()
+                    .user(userMapper.toDto(user.getPublicDetails()))
+                    .accessToken(tokenPair.accessToken())
+                    .refreshToken(tokenPair.refreshToken())
+                    .expiresIn(tokenPair.expiresIn())
+                    .tokenType("Bearer"));
+        }
+
+        return ResponseEntity.ok(userMapper.toDto(user.getPublicDetails()));
     }
 }

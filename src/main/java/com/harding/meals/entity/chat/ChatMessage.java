@@ -1,0 +1,79 @@
+package com.harding.meals.entity.chat;
+
+import jakarta.persistence.*;
+
+import java.time.Instant;
+
+@Entity
+public class ChatMessage {
+
+    public enum Author { MEMBER, AGENT }
+
+    public enum Status { COMPLETE, PENDING, FAILED }
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(optional = false)
+    private ChatConversation conversation;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Author author;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Status status;
+
+    @Column(columnDefinition = "text")
+    private String text;
+
+    @Column(nullable = false)
+    private Instant createdAt;
+
+    protected ChatMessage() {
+    }
+
+    private ChatMessage(ChatConversation conversation, Author author, Status status, String text) {
+        this.conversation = conversation;
+        this.author = author;
+        this.status = status;
+        this.text = text;
+        this.createdAt = Instant.now();
+    }
+
+    static ChatMessage fromMember(ChatConversation conversation, String text) {
+        return new ChatMessage(conversation, Author.MEMBER, Status.COMPLETE, text);
+    }
+
+    static ChatMessage pendingAgentReply(ChatConversation conversation) {
+        return new ChatMessage(conversation, Author.AGENT, Status.PENDING, null);
+    }
+
+    public void complete(String replyText) {
+        this.text = replyText;
+        this.status = Status.COMPLETE;
+    }
+
+    /** The reason is shown to the member in place of a reply. */
+    public void fail(String reason) {
+        this.text = reason;
+        this.status = Status.FAILED;
+    }
+
+    public boolean isCompletedAgentReply() {
+        return author == Author.AGENT && status == Status.COMPLETE;
+    }
+
+    public boolean isPending() {
+        return status == Status.PENDING;
+    }
+
+    public Long getId() { return id; }
+    public ChatConversation getConversation() { return conversation; }
+    public Author getAuthor() { return author; }
+    public Status getStatus() { return status; }
+    public String getText() { return text; }
+    public Instant getCreatedAt() { return createdAt; }
+}

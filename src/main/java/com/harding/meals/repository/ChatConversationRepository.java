@@ -1,0 +1,16 @@
+package com.harding.meals.repository;
+
+import com.harding.meals.entity.chat.ChatConversation;
+import com.harding.meals.entity.user.AppUser;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface ChatConversationRepository extends JpaRepository<ChatConversation, UUID> {
+
+    List<ChatConversation> findAllByOwnerOrderByUpdatedAtDesc(AppUser owner);
+
+    Optional<ChatConversation> findByIdAndOwner(UUID id, AppUser owner);
+}

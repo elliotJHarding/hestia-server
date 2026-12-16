@@ -102,6 +102,8 @@ public class WebSecurityConfig {
                 "http://192.168.1.159:5173",
                 "http://localhost:5174",
                 "http://192.168.1.159:5174",
+                // Expo web dev server (the Hestia app on the web)
+                "http://localhost:8081",
                 "http://grubplanner.co.uk",
                 "https://grubplanner.co.uk"
         ));

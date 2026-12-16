@@ -1,0 +1,83 @@
+package com.harding.meals.service.chat;
+
+import com.harding.meals.entity.chat.ChatMessage;
+import com.harding.meals.properties.AgentProperties;
+import com.harding.meals.repository.ChatMessageRepository;
+import com.harding.meals.service.agent.A2aClient;
+import com.harding.meals.service.agent.A2aTask;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.time.Instant;
+
+/**
+ * Gets the agent's reply for one member message, off the request thread, and writes it
+ * to the pending reply. The client polls the conversation to see it.
+ */
+@Component
+public class AgentReplyWorker {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentReplyWorker.class);
+
+    private final A2aClient a2aClient;
+    private final ChatMessageRepository messageRepository;
+    private final AgentProperties properties;
+    private final TaskExecutor taskExecutor;
+
+    public AgentReplyWorker(A2aClient a2aClient,
+                            ChatMessageRepository messageRepository,
+                            AgentProperties properties,
+                            TaskExecutor taskExecutor) {
+        this.a2aClient = a2aClient;
+        this.messageRepository = messageRepository;
+        this.properties = properties;
+        this.taskExecutor = taskExecutor;
+    }
+
+    public record AgentRequest(Long pendingReplyId, String contextId, String messageId, String text) {
+    }
+
+    public void fetchReplyLater(AgentRequest request) {
+        taskExecutor.execute(() -> fetchReply(request));
+    }
+
+    void fetchReply(AgentRequest request) {
+        ChatMessage reply = messageRepository.findById(request.pendingReplyId()).orElseThrow();
+        try {
+            A2aTask task = awaitFinished(a2aClient.sendMessage(request.contextId(), request.messageId(), request.text()));
+            if (task.isCompleted()) {
+                reply.complete(task.replyText() != null ? task.replyText() : "(Hestia finished without a reply.)");
+            } else if (task.isWorking()) {
+                reply.fail("Hestia is taking too long to reply. Try again later.");
+            } else {
+                log.warn("Agent task {} ended in state {}", task.id(), task.state());
+                reply.fail("Hestia could not finish this. Try again.");
+            }
+        } catch (RuntimeException e) {
+            log.error("Could not get the agent's reply for message {}", request.messageId(), e);
+            reply.fail("Hestia is not reachable at the moment. Try again later.");
+        }
+        messageRepository.save(reply);
+    }
+
+    private A2aTask awaitFinished(A2aTask task) {
+        Instant deadline = Instant.now().plusSeconds(properties.getMaxReplyWaitSeconds());
+        while (task.isWorking() && Instant.now().isBefore(deadline)) {
+            sleep(Duration.ofSeconds(properties.getPollIntervalSeconds()));
+            task = a2aClient.getTask(task.id());
+        }
+        return task;
+    }
+
+    private static void sleep(Duration duration) {
+        try {
+            Thread.sleep(duration);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for the agent", e);
+        }
+    }
+}
