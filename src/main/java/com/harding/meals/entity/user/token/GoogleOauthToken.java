@@ -2,8 +2,8 @@ package com.harding.meals.entity.user.token;
 
 import com.google.api.client.auth.oauth2.StoredCredential;
 import com.harding.meals.entity.user.AppUser;
+import com.harding.meals.service.crypto.EncryptedStringConverter;
 import jakarta.persistence.*;
-import org.hibernate.annotations.ColumnTransformer;
 
 import java.io.Serializable;
 import java.time.Instant;
@@ -19,37 +19,11 @@ public class GoogleOauthToken implements Serializable {
     @Id
     private String id;
 
-    @ColumnTransformer(
-            read = """
-                    pgp_sym_decrypt(
-                        access_token,
-                        'calendarTokenEncryptionKey'
-                    )
-                    """,
-            write = """
-                    pgp_sym_encrypt(
-                        ?,
-                        'calendarTokenEncryptionKey'
-                    )
-                    """
-    )
+    @Convert(converter = EncryptedStringConverter.class)
     @Column(columnDefinition = "bytea")
     private String accessToken;
 
-    @ColumnTransformer(
-            read = """
-                    pgp_sym_decrypt(
-                        refresh_token,
-                        'calendarTokenEncryptionKey'
-                    )
-                    """,
-            write = """
-                    pgp_sym_encrypt(
-                        ?,
-                        'calendarTokenEncryptionKey'
-                    )
-                    """
-    )
+    @Convert(converter = EncryptedStringConverter.class)
     @Column(columnDefinition = "bytea")
     private String refreshToken;
 
