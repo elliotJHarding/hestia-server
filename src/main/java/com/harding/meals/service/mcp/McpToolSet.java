@@ -1,11 +1,16 @@
 package com.harding.meals.service.mcp;
 
+import com.harding.meals.entity.agent.AgentTokenClass;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 
 import java.util.List;
 
-/** A group of tools that the Hestia MCP server offers. The server offers every tool set in the context. */
+/**
+ * A group of tools that the Hestia MCP servers offer. Each token class has its own MCP server, which offers
+ * the tools of every tool set in the context for that class.
+ */
 public interface McpToolSet {
 
-    List<SyncToolSpecification> tools();
+    /** The tools that an agent token of this class can see and call. */
+    List<SyncToolSpecification> tools(AgentTokenClass tokenClass);
 }

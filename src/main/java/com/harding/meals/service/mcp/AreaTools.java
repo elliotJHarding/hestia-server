@@ -4,6 +4,7 @@ import com.harding.meals.dto.area.AreaDtos.AreaDetails;
 import com.harding.meals.dto.area.AreaDtos.NewArea;
 import com.harding.meals.dto.area.AreaDtos.PolicyInput;
 import com.harding.meals.dto.area.AreaDtos.VehicleInput;
+import com.harding.meals.entity.agent.AgentTokenClass;
 import com.harding.meals.entity.area.AreaIcon;
 import com.harding.meals.entity.area.Block;
 import com.harding.meals.entity.area.PolicyKind;
@@ -17,6 +18,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static com.harding.meals.service.mcp.McpSchemas.*;
 import static java.util.Map.entry;
@@ -48,8 +50,22 @@ public class AreaTools implements McpToolSet {
         this.mcpTools = mcpTools;
     }
 
+    /**
+     * The reader agent saves the cars and policies that it finds in mail. It also lists them, because a save
+     * with an id replaces every field, and because it must not add a car or a policy twice.
+     */
+    private static final Set<String> READER_TOOLS =
+            Set.of("list_vehicles", "list_insurance_policies", "save_vehicle", "save_insurance_policy");
+
     @Override
-    public List<SyncToolSpecification> tools() {
+    public List<SyncToolSpecification> tools(AgentTokenClass tokenClass) {
+        List<SyncToolSpecification> all = allTools();
+        return tokenClass == AgentTokenClass.MAIN
+                ? all
+                : all.stream().filter(tool -> READER_TOOLS.contains(tool.tool().name())).toList();
+    }
+
+    private List<SyncToolSpecification> allTools() {
         return List.of(
                 mcpTools.read("list_vehicles",
                         "The household's cars (the Cars area), with MOT, service and road tax dates, and the renewal "

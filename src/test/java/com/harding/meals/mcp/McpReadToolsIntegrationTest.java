@@ -25,10 +25,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -109,7 +105,8 @@ class McpReadToolsIntegrationTest extends BaseControllerTest {
         assertThat(agent.toolNames()).containsExactlyInAnyOrder(
                 "get_week", "list_meals", "get_purchase_history", "get_calendar_events",
                 "list_vehicles", "list_insurance_policies", "list_areas", "get_upcoming_dates",
-                "save_vehicle", "save_insurance_policy", "create_area", "update_area", "set_area_blocks");
+                "save_vehicle", "save_insurance_policy", "create_area", "update_area", "set_area_blocks",
+                "search_mail");
     }
 
     @Test
@@ -239,16 +236,8 @@ class McpReadToolsIntegrationTest extends BaseControllerTest {
         return agent.callTool(tool, arguments);
     }
 
-    /** A JSON-RPC tools/list request with no MCP client, to read the HTTP status. */
     private int statusOfToolList(String token) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + mcpPath()))
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json, text/event-stream")
-                .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"));
-        if (token != null) {
-            request.header("Authorization", "Bearer " + token);
-        }
-        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+        return McpTestClient.statusOfToolList("http://localhost:" + port + mcpPath(), token);
     }
 
     // --- household data

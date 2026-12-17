@@ -1,5 +1,6 @@
 package com.harding.meals.config.security;
 
+import com.harding.meals.config.McpServerConfig;
 import com.harding.meals.entity.agent.AgentTokenClass;
 import com.harding.meals.service.agent.AgentTokenService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,16 +66,17 @@ public class WebSecurityConfig {
     /**
      * Security filter chain for the MCP endpoint, used by the household agent only.
      * The agent signs in with a static agent token, never a session or a member JWT.
-     * Only main tokens reach it for now: it serves the read and record tools, and no reader tools yet.
+     * Each MCP server lets in only its own token class: the main token on /mcp, the reader token on /mcp/reader.
      */
     @Bean
     @Order(2)
     public SecurityFilterChain agentSecurityFilterChain(HttpSecurity http, AgentTokenService agentTokenService) throws Exception {
         http
-            .securityMatcher("/mcp")
+            .securityMatcher(McpServerConfig.MAIN_PATH, McpServerConfig.READER_PATH)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .addFilterBefore(new AgentTokenAuthenticationFilter(agentTokenService), AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(authorize -> authorize
+                .requestMatchers(McpServerConfig.READER_PATH).hasAuthority(AgentAuthentication.authorityOf(AgentTokenClass.READER))
                 .anyRequest().hasAuthority(AgentAuthentication.authorityOf(AgentTokenClass.MAIN))
             )
             .exceptionHandling(exceptions -> exceptions

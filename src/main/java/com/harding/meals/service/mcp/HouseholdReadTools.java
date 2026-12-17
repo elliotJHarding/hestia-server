@@ -1,5 +1,6 @@
 package com.harding.meals.service.mcp;
 
+import com.harding.meals.entity.agent.AgentTokenClass;
 import com.harding.meals.service.calendar.HouseholdCalendarService;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import org.springframework.stereotype.Component;
@@ -29,8 +30,12 @@ public class HouseholdReadTools implements McpToolSet {
         this.mcpTools = mcpTools;
     }
 
+    /** The main agent only: the reader agent sees no household data except what it records. */
     @Override
-    public List<SyncToolSpecification> tools() {
+    public List<SyncToolSpecification> tools(AgentTokenClass tokenClass) {
+        if (tokenClass != AgentTokenClass.MAIN) {
+            return List.of();
+        }
         return List.of(
                 mcpTools.read("get_week",
                         "The household's meal plan for one week, Monday to Sunday: each day's planned meals and day notes. "

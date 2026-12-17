@@ -7,6 +7,6 @@ package com.harding.meals.entity.agent;
 public enum AgentTokenClass {
     /** Read tools, search_mail and the propose tools. */
     MAIN,
-    /** read_mail, read_document, record_receipt and link_week only. */
+    /** read_mail, the car and policy tools, and later read_document, record_receipt and link_week. */
     READER
 }

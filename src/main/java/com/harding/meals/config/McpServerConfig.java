@@ -2,12 +2,13 @@ package com.harding.meals.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.harding.meals.config.security.AgentAuthentication;
+import com.harding.meals.entity.agent.AgentTokenClass;
 import com.harding.meals.service.mcp.McpToolSet;
 import com.harding.meals.service.mcp.McpTools;
-import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.McpServer;
+import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.server.McpStatelessSyncServer;
 import io.modelcontextprotocol.server.transport.HttpServletStatelessServerTransport;
 import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
@@ -21,47 +22,85 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The Hestia MCP server, for the household agent (OpenClaw). It is stateless Streamable HTTP
- * at /api/mcp. The agent security filter chain signs the agent in before a request gets here.
+ * The Hestia MCP servers, for the household agent (OpenClaw). Each is stateless Streamable HTTP:
+ * /api/mcp for the main token and /api/mcp/reader for the reader token. Each offers only the tools of
+ * its token class, and the agent security filter chain lets only that class in.
  */
 @Configuration
 public class McpServerConfig {
 
-    static final String MCP_PATH = "/mcp";
+    public static final String MAIN_PATH = "/mcp";
+    public static final String READER_PATH = "/mcp/reader";
+
+    private static final String INSTRUCTIONS = "Hestia holds one household's data. Every tool reads or writes the "
+            + "household of your token only. Record tools write at once, with no approval; members see each change in the app.";
 
     @Bean
-    HttpServletStatelessServerTransport mcpTransport(ObjectMapper objectMapper) {
-        return HttpServletStatelessServerTransport.builder()
-                .jsonMapper(new JacksonMcpJsonMapper(objectMapper))
-                .messageEndpoint(MCP_PATH)
-                .contextExtractor(request -> McpTransportContext.create(
-                        Map.of(McpTools.HOUSEHOLD_ID, signedInAgent().householdId())))
-                .build();
+    HttpServletStatelessServerTransport mainMcpTransport(ObjectMapper objectMapper) {
+        return transport(MAIN_PATH, objectMapper);
     }
 
     @Bean
-    ServletRegistrationBean<HttpServletStatelessServerTransport> mcpServlet(HttpServletStatelessServerTransport transport) {
-        return new ServletRegistrationBean<>(transport, MCP_PATH);
+    HttpServletStatelessServerTransport readerMcpTransport(ObjectMapper objectMapper) {
+        return transport(READER_PATH, objectMapper);
+    }
+
+    @Bean
+    ServletRegistrationBean<HttpServletStatelessServerTransport> mainMcpServlet(HttpServletStatelessServerTransport mainMcpTransport) {
+        return servlet("mainMcp", mainMcpTransport, MAIN_PATH);
+    }
+
+    @Bean
+    ServletRegistrationBean<HttpServletStatelessServerTransport> readerMcpServlet(HttpServletStatelessServerTransport readerMcpTransport) {
+        return servlet("readerMcp", readerMcpTransport, READER_PATH);
     }
 
     @Bean(destroyMethod = "close")
-    McpStatelessSyncServer mcpServer(HttpServletStatelessServerTransport transport, ObjectMapper objectMapper,
-                                     List<McpToolSet> toolSets) {
-        List<SyncToolSpecification> tools = toolSets.stream().flatMap(toolSet -> toolSet.tools().stream()).toList();
+    McpStatelessSyncServer mainMcpServer(HttpServletStatelessServerTransport mainMcpTransport, ObjectMapper objectMapper,
+                                         List<McpToolSet> toolSets) {
+        return server(mainMcpTransport, objectMapper, toolsOf(toolSets, AgentTokenClass.MAIN));
+    }
+
+    @Bean(destroyMethod = "close")
+    McpStatelessSyncServer readerMcpServer(HttpServletStatelessServerTransport readerMcpTransport, ObjectMapper objectMapper,
+                                           List<McpToolSet> toolSets) {
+        return server(readerMcpTransport, objectMapper, toolsOf(toolSets, AgentTokenClass.READER));
+    }
+
+    private static HttpServletStatelessServerTransport transport(String path, ObjectMapper objectMapper) {
+        return HttpServletStatelessServerTransport.builder()
+                .jsonMapper(new JacksonMcpJsonMapper(objectMapper))
+                .messageEndpoint(path)
+                .contextExtractor(request -> McpTransportContext.create(Map.of(McpTools.CALLER, signedInAgent())))
+                .build();
+    }
+
+    private static ServletRegistrationBean<HttpServletStatelessServerTransport> servlet(
+            String name, HttpServletStatelessServerTransport transport, String path) {
+        ServletRegistrationBean<HttpServletStatelessServerTransport> registration = new ServletRegistrationBean<>(transport, path);
+        registration.setName(name);
+        return registration;
+    }
+
+    private static List<SyncToolSpecification> toolsOf(List<McpToolSet> toolSets, AgentTokenClass tokenClass) {
+        return toolSets.stream().flatMap(toolSet -> toolSet.tools(tokenClass).stream()).toList();
+    }
+
+    private static McpStatelessSyncServer server(HttpServletStatelessServerTransport transport, ObjectMapper objectMapper,
+                                                 List<SyncToolSpecification> tools) {
         return McpServer.sync(transport)
                 .serverInfo("hestia", "0.1.0")
-                .instructions("Hestia holds one household's data. Every tool reads or writes the household of your token only. "
-                        + "Record tools write at once, with no approval; members see each change in the app.")
+                .instructions(INSTRUCTIONS)
                 .jsonMapper(new JacksonMcpJsonMapper(objectMapper))
                 .capabilities(ServerCapabilities.builder().tools(false).build())
                 .tools(tools)
                 .build();
     }
 
-    private static AgentAuthentication signedInAgent() {
+    private static McpTools.Caller signedInAgent() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication instanceof AgentAuthentication agent) {
-            return agent;
+            return new McpTools.Caller(agent.householdId(), agent.tokenId());
         }
         throw new IllegalStateException("An MCP request arrived without a signed-in agent");
     }

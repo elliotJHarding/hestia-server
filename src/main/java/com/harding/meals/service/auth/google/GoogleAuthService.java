@@ -9,21 +9,31 @@ import com.google.api.client.json.JsonFactory;
 import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.services.calendar.Calendar;
 import com.google.api.services.calendar.CalendarScopes;
+import com.google.api.services.gmail.Gmail;
+import com.google.api.client.http.GenericUrl;
+import com.google.api.client.http.HttpResponse;
+import com.google.api.client.http.UrlEncodedContent;
 import com.harding.meals.entity.user.AppUser;
 import com.harding.meals.properties.GoogleOauthProperties;
 import com.harding.meals.repository.AccessTokenRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.security.GeneralSecurityException;
 import java.util.List;
+import java.util.Map;
 
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 
 @Component
 public class GoogleAuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(GoogleAuthService.class);
+    private static final GenericUrl REVOKE_URL = new GenericUrl("https://oauth2.googleapis.com/revoke");
 
     private static String APPLICATION_NAME = "Meal Planner";
 
@@ -171,6 +181,41 @@ public class GoogleAuthService {
         return new com.google.api.services.calendar.Calendar.Builder(httpTransport, JSON_FACTORY, getCredential(principal))
                 .setApplicationName(APPLICATION_NAME)
                 .build();
+    }
+
+    public Gmail getGmailService(AppUser member) throws IOException {
+        return new Gmail.Builder(httpTransport, JSON_FACTORY, getCredential(member))
+                .setApplicationName(APPLICATION_NAME)
+                .build();
+    }
+
+    /** Gmail with a grant that is not stored yet: to see whose inbox it opens before it is stored. */
+    public Gmail getGmailService(TokenResponse grant) {
+        Credential credential = new Credential(BearerToken.authorizationHeaderAccessMethod())
+                .setAccessToken(grant.getAccessToken());
+        return new Gmail.Builder(httpTransport, JSON_FACTORY, credential)
+                .setApplicationName(APPLICATION_NAME)
+                .build();
+    }
+
+    /**
+     * Ends the member's whole Google grant at Google and deletes the stored token. Google cannot take back
+     * one scope only, so the calendar link ends too.
+     */
+    public void revoke(AppUser member) throws IOException {
+        Credential credential = flow.loadCredential(member.getEmail());
+        if (nonNull(credential)) {
+            String token = nonNull(credential.getRefreshToken()) ? credential.getRefreshToken() : credential.getAccessToken();
+            HttpResponse response = httpTransport.createRequestFactory()
+                    .buildPostRequest(REVOKE_URL, new UrlEncodedContent(Map.of("token", token)))
+                    .setThrowExceptionOnExecuteError(false)
+                    .execute();
+            if (!response.isSuccessStatusCode()) {
+                // 400 means that the grant has already ended, for example in the member's Google account.
+                log.warn("Google answered {} to the revoke for member {}", response.getStatusCode(), member.getId());
+            }
+        }
+        accessTokenRepository.deleteById(member.getEmail());
     }
 
     private TokenResponse executeTokenRequest(TokenRequest request, String userId) throws TokenResponseException {

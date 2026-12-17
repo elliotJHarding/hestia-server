@@ -1,0 +1,72 @@
+package com.harding.meals.service.mcp;
+
+import com.harding.meals.entity.agent.AgentTokenClass;
+import com.harding.meals.service.mail.HouseholdMailService;
+import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+
+import static com.harding.meals.service.mcp.McpSchemas.integer;
+import static com.harding.meals.service.mcp.McpSchemas.string;
+
+/**
+ * The mail tools. The main agent searches and sees only headers. The reader agent reads a body, and has
+ * no search, so neither agent both chooses the mail and sees its text.
+ */
+@Component
+public class MailTools implements McpToolSet {
+
+    static final int DEFAULT_RESULTS = 20;
+    static final int MAX_RESULTS = 50;
+
+    private final HouseholdMailService mail;
+    private final McpTools mcpTools;
+
+    public MailTools(HouseholdMailService mail, McpTools mcpTools) {
+        this.mail = mail;
+        this.mcpTools = mcpTools;
+    }
+
+    @Override
+    public List<SyncToolSpecification> tools(AgentTokenClass tokenClass) {
+        return switch (tokenClass) {
+            case MAIN -> List.of(searchMail());
+            case READER -> List.of(readMail());
+        };
+    }
+
+    private SyncToolSpecification searchMail() {
+        return mcpTools.read("search_mail",
+                "Searches the inboxes that household members connected, newest first. Gives the sender, subject, "
+                        + "date, attachment names and whose inbox, never the text. To read a message, give its id to "
+                        + "the reader agent. Each inbox searched counts towards an hourly limit.",
+                Map.of(
+                        "query", string("A Gmail search query, for example 'from:tesco.com newer_than:7d' or "
+                                + "'subject:(insurance renewal) after:2025/11/01'."),
+                        "member", string("Search only this member's inbox, by name. Default: every connected inbox."),
+                        "max", integer("The most messages to give. Default: %d. At most %d."
+                                .formatted(DEFAULT_RESULTS, MAX_RESULTS))),
+                List.of("query"),
+                (caller, args) -> mail.search(caller.householdId(), caller.tokenId(), args.string("query"),
+                        args.string("member"), maxResults(args)));
+    }
+
+    private SyncToolSpecification readMail() {
+        return mcpTools.read("read_mail",
+                "Reads one message: sender, recipients, subject, date, the text, and the attachment names and sizes. "
+                        + "Each read counts towards an hourly limit, and the member sees it in the app.",
+                Map.of("id", string("The message id from search_mail.")),
+                List.of("id"),
+                (caller, args) -> mail.read(caller.householdId(), caller.tokenId(), args.string("id")));
+    }
+
+    private static int maxResults(ToolArguments args) {
+        int max = args.integer("max", DEFAULT_RESULTS);
+        if (max < 1 || max > MAX_RESULTS) {
+            throw new IllegalArgumentException("max must be from 1 to %d, not %d.".formatted(MAX_RESULTS, max));
+        }
+        return max;
+    }
+}

@@ -12,10 +12,12 @@ import java.util.UUID;
 public class AgentAuthentication extends AbstractAuthenticationToken {
 
     private final UUID householdId;
+    private final UUID tokenId;
 
     public AgentAuthentication(AgentToken token) {
         super(List.of(new SimpleGrantedAuthority(authorityOf(token.getTokenClass()))));
         this.householdId = token.getHousehold().getUuid();
+        this.tokenId = token.getId();
         setAuthenticated(true);
     }
 
@@ -25,6 +27,10 @@ public class AgentAuthentication extends AbstractAuthenticationToken {
 
     public UUID householdId() {
         return householdId;
+    }
+
+    public UUID tokenId() {
+        return tokenId;
     }
 
     @Override

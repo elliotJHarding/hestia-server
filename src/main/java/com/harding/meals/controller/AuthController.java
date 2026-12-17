@@ -171,7 +171,7 @@ public class AuthController {
         securityContextHolderStrategy.setContext(context);
         securityContextRepository.saveContext(context, request, response);
 
-        if (isMobileClient(request)) {
+        if (ClientTypes.isMobile(request)) {
             JwtTokenService.TokenPair tokenPair =
                 jwtTokenService.generateTokenPair(principal, request);
 
@@ -234,29 +234,6 @@ public class AuthController {
         SecurityContextHolder.clearContext();
 
         return ResponseEntity.ok().build();
-    }
-
-    /**
-     * Determines if the request is from a mobile client.
-     */
-    private boolean isMobileClient(HttpServletRequest request) {
-        // Check explicit client type header
-        String clientType = request.getHeader("X-Client-Type");
-        if ("mobile".equalsIgnoreCase(clientType)) {
-            return true;
-        }
-
-        // Check User-Agent for mobile indicators
-        String userAgent = request.getHeader("User-Agent");
-        if (userAgent != null) {
-            String ua = userAgent.toLowerCase();
-            return ua.contains("android") ||
-                   ua.contains("iphone") ||
-                   ua.contains("ipad") ||
-                   ua.contains("mobile");
-        }
-
-        return false;
     }
 
 }
