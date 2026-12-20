@@ -20,11 +20,29 @@ public final class ClientTypes {
         return ua.contains("android") || ua.contains("iphone") || ua.contains("ipad") || ua.contains("mobile");
     }
 
+    /** How the client got a Google auth code. The redirect URI of the code exchange must match it. */
+    public enum GoogleCodeFlow {
+        /** A serverAuthCode from the native Google Sign-In SDK. */
+        NATIVE(""),
+        /** A code from the Google Identity Services popup in a browser. */
+        WEB_POPUP("postmessage");
+
+        private final String redirectUri;
+
+        GoogleCodeFlow(String redirectUri) {
+            this.redirectUri = redirectUri;
+        }
+    }
+
     /**
-     * The redirect URI that a Google auth code from this client was made with: none for a native
-     * serverAuthCode, "postmessage" for the web popup flow.
+     * The redirect URI that a Google auth code was made with. The client names its flow, because the
+     * Expo app on the web sends X-Client-Type mobile but gets its code from the web popup. With no
+     * flow named (older apps), the client type decides.
      */
-    public static String googleRedirectUri(HttpServletRequest request) {
-        return isMobile(request) ? "" : "postmessage";
+    public static String googleRedirectUri(HttpServletRequest request, GoogleCodeFlow flow) {
+        if (flow != null) {
+            return flow.redirectUri;
+        }
+        return isMobile(request) ? GoogleCodeFlow.NATIVE.redirectUri : GoogleCodeFlow.WEB_POPUP.redirectUri;
     }
 }

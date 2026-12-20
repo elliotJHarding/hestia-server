@@ -119,6 +119,18 @@ class MailControllerIntegrationTest extends BaseControllerTest {
     }
 
     @Test
+    void aPopupCodeFromTheAppOnTheWebIsExchangedWithThePopupRedirectUri() throws Exception {
+        given(googleAuthService.exchangeAuthCode(any(), any())).willReturn(grant(CALENDAR_READONLY, null));
+
+        mockMvc.perform(authenticatedPost("/mail/connection", alex)
+                .header("X-Client-Type", "mobile")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(toJson(Map.of("authCode", "code", "codeFlow", "WEB_POPUP"))));
+
+        then(googleAuthService).should().exchangeAuthCode("code", "postmessage");
+    }
+
+    @Test
     void disconnectEndsTheGoogleGrantAndTheConnection() throws Exception {
         connectionRepository.save(new MailConnection(alex, alex.getEmail()));
 

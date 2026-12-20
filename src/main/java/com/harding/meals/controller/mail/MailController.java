@@ -31,8 +31,8 @@ public class MailController {
         static final MailConnectionDto NONE = new MailConnectionDto(false, null, null);
     }
 
-    /** A Google auth code that includes the gmail.readonly scope. */
-    public record ConnectMailRequest(String authCode) {
+    /** A Google auth code that includes the gmail.readonly scope, and how the client got it. */
+    public record ConnectMailRequest(String authCode, ClientTypes.GoogleCodeFlow codeFlow) {
     }
 
     public record MailAccessDto(OffsetDateTime at, MailAccessKind kind, String detail, int resultCount) {
@@ -58,7 +58,7 @@ public class MailController {
         if (body.authCode() == null || body.authCode().isBlank()) {
             throw new IllegalArgumentException("authCode is required.");
         }
-        return MailConnectionDto.of(mailConnectionService.connect(member, body.authCode(), ClientTypes.googleRedirectUri(request)));
+        return MailConnectionDto.of(mailConnectionService.connect(member, body.authCode(), ClientTypes.googleRedirectUri(request, body.codeFlow())));
     }
 
     /** Ends the whole Google grant: the calendar link ends too, and the member links Google again for it. */
