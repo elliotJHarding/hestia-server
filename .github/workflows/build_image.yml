@@ -46,6 +46,6 @@ jobs:
       uses: elliotJHarding/hestia-cluster/.github/actions/set-image@main
       with:
         deploy-key: ${{ secrets.CLUSTER_DEPLOY_KEY }}
-        manifest: apps/hestia-server/deployment.yaml
+        manifest: hestia/hestia-server/deployment.yaml
         image: grubplanner.co.uk:32000/hestia-server
         tag: ${{ env.IMAGE_TAG }}
