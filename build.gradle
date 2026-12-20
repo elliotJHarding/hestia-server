@@ -77,7 +77,7 @@ tasks.named('test') {
 }
 
 tasks.named("bootBuildImage") {
-    imageName = "grubplanner.co.uk:32000/meals:latest"
+    imageName = "grubplanner.co.uk:32000/hestia-server:${System.getenv('IMAGE_TAG') ?: 'dev'}"
     publish = true
     docker {
         publishRegistry {

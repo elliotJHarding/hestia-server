@@ -1,14 +1,9 @@
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-# This workflow will build a Java project with Gradle and cache/restore any dependencies to improve the workflow execution time
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-java-with-gradle
+# Builds the server image for each successful Build of master, tags it with the commit SHA,
+# and commits that tag to hestia-cluster. ArgoCD then deploys it.
 
 name: Build Image
 
 on:
-  workflow_dispatch:
   workflow_run:
     workflows: [ Build ]
     types:
@@ -16,46 +11,41 @@ on:
 
 jobs:
   build_image:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: read
+    env:
+      IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
 
     steps:
     - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.workflow_run.head_sha }}
 
-    - name: Set up JDK 21
-      uses: actions/setup-java@v4
+    - uses: actions/setup-java@v4
       with:
         java-version: '21'
         distribution: 'temurin'
 
-    # Configure Gradle for optimal use in GitHub Actions, including caching of downloaded dependencies.
-    # See: https://github.com/gradle/actions/blob/main/setup-gradle/README.md
-    - name: Setup Gradle
-      uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
+    - uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
 
-    - name: Build with Gradle Wrapper
+    - name: Build and push the image
       env:
         REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
         REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
         GITHUB_ACTOR: ${{ github.actor }}
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: ./gradlew bootBuildImage
-  deploy:
-    needs: build_image
-    runs-on: ubuntu-latest
-    steps:
-      - name: Set up kubectl
-        uses: azure/setup-kubectl@v4
-        with:
-          version: 'v1.31.5'
 
-      - name: Configure kubectl
-        run: |
-          echo -n "${{ secrets.KUBECONFIG }}" | base64 -d > kubeconfig
-          kubectl config set-context --current --kubeconfig=kubeconfig
-      - name: Restart deployment
-        run: |
-          kubectl rollout restart deployment meals --kubeconfig=kubeconfig
+    - name: Deploy the new tag through hestia-cluster
+      uses: elliotJHarding/hestia-cluster/.github/actions/set-image@main
+      with:
+        deploy-key: ${{ secrets.CLUSTER_DEPLOY_KEY }}
+        manifest: apps/hestia-server/deployment.yaml
+        image: grubplanner.co.uk:32000/hestia-server
+        tag: ${{ env.IMAGE_TAG }}
