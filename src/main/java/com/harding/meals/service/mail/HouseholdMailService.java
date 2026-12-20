@@ -86,6 +86,8 @@ public class HouseholdMailService {
                 accessRepository.save(MailAccess.search(inbox, agentTokenId, query, headers.size()));
                 headers.forEach(header -> found.add(foundMail(inbox, header)));
                 searched.add(nameOf(inbox));
+            } catch (MailLimitReachedException e) {
+                throw e;
             } catch (Exception e) {
                 log.warn("Could not search the inbox of member {}", inbox.getId(), e);
                 notSearched.add("%s: Google refused the search".formatted(nameOf(inbox)));
@@ -112,6 +114,8 @@ public class HouseholdMailService {
         Message message;
         try {
             message = mailProvider.read(inbox, mailId.messageId());
+        } catch (MailLimitReachedException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("Could not read message {} of member {}", mailId.messageId(), inbox.getId(), e);
             throw new NoSuchElementException("Google refused to give the message " + id);

@@ -104,10 +104,11 @@ class McpMailToolsIntegrationTest extends BaseControllerTest {
     // --- which token sees which tool
 
     @Test
-    void theReaderTokenSeesReadMailAndTheCarAndPolicyToolsOnly() {
+    void theMainTokenSearchesAndReadsButTheReaderTokenOnlyReads() {
+        assertThat(mainAgent.toolNames()).contains("search_mail", "read_mail");
         assertThat(readerAgent.toolNames()).containsExactlyInAnyOrder(
-                "read_mail", "list_vehicles", "list_insurance_policies", "save_vehicle", "save_insurance_policy");
-        assertThat(mainAgent.toolNames()).contains("search_mail").doesNotContain("read_mail");
+                "read_mail", "list_vehicles", "list_insurance_policies", "save_vehicle", "save_insurance_policy",
+                "list_todos", "add_todo", "close_todo");
     }
 
     @Test
@@ -192,7 +193,7 @@ class McpMailToolsIntegrationTest extends BaseControllerTest {
         given(mailProvider.read(inbox(sam), eq("s1"))).willReturn(new Message("s1", "Aviva <renewals@aviva.co.uk>", "sam@example.com",
                 "Your car insurance renewal", MONDAY, "Your premium is £412.", List.of(new Attachment("schedule.pdf", "application/pdf", 52_000))));
 
-        JsonNode message = readerAgent.call("read_mail", Map.of("id", sam.getId() + ":s1"));
+        JsonNode message = mainAgent.call("read_mail", Map.of("id", sam.getId() + ":s1"));
 
         assertThat(message.get("text").asText()).isEqualTo("Your premium is £412.");
         assertThat(message.get("inbox").asText()).isEqualTo("Sam");
@@ -201,14 +202,14 @@ class McpMailToolsIntegrationTest extends BaseControllerTest {
             assertThat(access.getKind()).isEqualTo(MailAccessKind.READ);
             assertThat(access.getDetail()).isEqualTo("Your car insurance renewal");
             assertThat(access.getMessageId()).isEqualTo("s1");
-            assertThat(access.getAgentTokenId()).isEqualTo(readerToken.token().getId());
+            assertThat(access.getAgentTokenId()).isEqualTo(mainToken.token().getId());
         });
     }
 
     @Test
     void readMailRefusesAMessageOutsideTheHouseholdsConnectedInboxes() {
-        CallToolResult otherHousehold = readerAgent.callTool("read_mail", Map.of("id", otherHouseholdMember.getId() + ":x1"));
-        CallToolResult notAnId = readerAgent.callTool("read_mail", Map.of("id", "x1"));
+        CallToolResult otherHousehold = mainAgent.callTool("read_mail", Map.of("id", otherHouseholdMember.getId() + ":x1"));
+        CallToolResult notAnId = mainAgent.callTool("read_mail", Map.of("id", "x1"));
 
         assertThat(McpTestClient.textOf(otherHousehold))
                 .isEqualTo("No connected inbox in the household has the message " + otherHouseholdMember.getId() + ":x1");
@@ -219,10 +220,10 @@ class McpMailToolsIntegrationTest extends BaseControllerTest {
     @Test
     void readMailStopsAtTheHourlyLimitOfReads() throws Exception {
         given(mailProvider.read(any(), any())).willReturn(new Message("a1", null, null, "Subject", MONDAY, "", List.of()));
-        readerAgent.call("read_mail", Map.of("id", alex.getId() + ":a1"));
-        readerAgent.call("read_mail", Map.of("id", alex.getId() + ":a1"));
+        mainAgent.call("read_mail", Map.of("id", alex.getId() + ":a1"));
+        mainAgent.call("read_mail", Map.of("id", alex.getId() + ":a1"));
 
-        CallToolResult refused = readerAgent.callTool("read_mail", Map.of("id", alex.getId() + ":a1"));
+        CallToolResult refused = mainAgent.callTool("read_mail", Map.of("id", alex.getId() + ":a1"));
 
         assertThat(McpTestClient.textOf(refused))
                 .isEqualTo("The household used its 2 mail reads for this hour. Try again later.");

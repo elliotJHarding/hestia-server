@@ -104,9 +104,9 @@ class McpReadToolsIntegrationTest extends BaseControllerTest {
     void theAgentSeesTheReadAndRecordToolsButNoDeleteTool() {
         assertThat(agent.toolNames()).containsExactlyInAnyOrder(
                 "get_week", "list_meals", "get_purchase_history", "get_calendar_events",
-                "list_vehicles", "list_insurance_policies", "list_areas", "get_upcoming_dates",
+                "list_vehicles", "list_insurance_policies", "list_areas", "get_upcoming_dates", "guide",
                 "save_vehicle", "save_insurance_policy", "create_area", "update_area", "set_area_blocks",
-                "search_mail");
+                "list_todos", "add_todo", "close_todo", "search_mail", "read_mail");
     }
 
     @Test

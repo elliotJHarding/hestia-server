@@ -1,0 +1,19 @@
+{
+  "id": "hestia",
+  "name": "Hestia",
+  "description": "Connects the household agent to Hestia: puts Hestia's core guide in each prompt, and sends the car pictures that the agent draws.",
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "contracts": {
+    "tools": ["hestia_attach_picture"]
+  },
+  "toolMetadata": {
+    "hestia_attach_picture": {}
+  }
+}

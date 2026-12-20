@@ -5,7 +5,9 @@ import com.harding.meals.dto.chat.ChatDtos.ConversationSummary;
 import com.harding.meals.dto.chat.ChatDtos.SendMessageRequest;
 import com.harding.meals.dto.chat.ChatDtos.StartConversationRequest;
 import com.harding.meals.entity.user.AppUser;
+import com.harding.meals.entity.chat.ChatConversation;
 import com.harding.meals.service.chat.ChatService;
+import com.harding.meals.service.chat.ReplySteps;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -25,9 +27,11 @@ public class ChatController {
     private static final int MAX_MESSAGE_LENGTH = 8_000;
 
     private final ChatService chatService;
+    private final ReplySteps replySteps;
 
-    public ChatController(ChatService chatService) {
+    public ChatController(ChatService chatService, ReplySteps replySteps) {
         this.chatService = chatService;
+        this.replySteps = replySteps;
     }
 
     @GetMapping
@@ -38,12 +42,12 @@ public class ChatController {
     @PostMapping
     Conversation start(@AuthenticationPrincipal AppUser member, @RequestBody(required = false) StartConversationRequest request) {
         String area = request != null ? request.area() : null;
-        return Conversation.of(chatService.startConversation(member, area));
+        return view(chatService.startConversation(member, area));
     }
 
     @GetMapping("/{id}")
     Conversation get(@AuthenticationPrincipal AppUser member, @PathVariable UUID id) {
-        return Conversation.of(chatService.conversationOf(member, id));
+        return view(chatService.conversationOf(member, id));
     }
 
     @PostMapping("/{id}/messages")
@@ -52,6 +56,10 @@ public class ChatController {
         if (text.isEmpty() || text.length() > MAX_MESSAGE_LENGTH) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A message needs 1 to " + MAX_MESSAGE_LENGTH + " characters");
         }
-        return Conversation.of(chatService.send(member, id, text));
+        return view(chatService.send(member, id, text));
+    }
+
+    private Conversation view(ChatConversation conversation) {
+        return Conversation.of(conversation, replySteps.of(conversation));
     }
 }

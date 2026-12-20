@@ -32,6 +32,9 @@ public class AgentProperties {
     /** After this, a reply that has not arrived is shown as failed. */
     private int maxReplyWaitSeconds = 600;
 
+    /** Discovery reads many emails, so its one reply may take longer than a chat reply. */
+    private int maxDiscoveryWaitSeconds = 1_800;
+
     public boolean isConfigured() {
         return a2aUrl != null && !a2aUrl.isBlank() && token != null && !token.isBlank();
     }
@@ -48,4 +51,6 @@ public class AgentProperties {
     public void setPollIntervalSeconds(int pollIntervalSeconds) { this.pollIntervalSeconds = pollIntervalSeconds; }
     public int getMaxReplyWaitSeconds() { return maxReplyWaitSeconds; }
     public void setMaxReplyWaitSeconds(int maxReplyWaitSeconds) { this.maxReplyWaitSeconds = maxReplyWaitSeconds; }
+    public int getMaxDiscoveryWaitSeconds() { return maxDiscoveryWaitSeconds; }
+    public void setMaxDiscoveryWaitSeconds(int maxDiscoveryWaitSeconds) { this.maxDiscoveryWaitSeconds = maxDiscoveryWaitSeconds; }
 }

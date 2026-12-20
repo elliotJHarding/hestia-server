@@ -8,7 +8,10 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
+import com.harding.meals.service.chat.ReplySteps;
 import com.harding.meals.service.mail.MailLimitReachedException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -22,6 +25,8 @@ import java.util.UUID;
  */
 @Component
 public class McpTools {
+
+    private static final Logger log = LoggerFactory.getLogger(McpTools.class);
 
     /** The key in the MCP transport context that holds the calling agent. */
     public static final String CALLER = "caller";
@@ -46,9 +51,11 @@ public class McpTools {
     }
 
     private final ObjectMapper objectMapper;
+    private final ReplySteps replySteps;
 
-    public McpTools(ObjectMapper objectMapper) {
+    public McpTools(ObjectMapper objectMapper, ReplySteps replySteps) {
         this.objectMapper = objectMapper;
+        this.replySteps = replySteps;
     }
 
     /** A tool that changes nothing. */
@@ -90,12 +97,23 @@ public class McpTools {
             throw new IllegalStateException("The MCP request has no calling agent");
         }
         try {
-            Object result = handler.apply(caller, new ToolArguments(request.arguments(), objectMapper));
+            ToolArguments args = new ToolArguments(request.arguments(), objectMapper);
+            Object result = handler.apply(caller, args);
+            showToWaitingMembers(caller, request.name(), args, result);
             return CallToolResult.builder().addTextContent(objectMapper.writeValueAsString(result)).build();
         } catch (IllegalArgumentException | NoSuchElementException | MailLimitReachedException e) {
             return CallToolResult.builder().addTextContent(e.getMessage()).isError(true).build();
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Could not write the result of " + request.name(), e);
+        }
+    }
+
+    /** A member who waits for a reply sees what the agent did. A fault here must never fail the tool call. */
+    private void showToWaitingMembers(Caller caller, String tool, ToolArguments args, Object result) {
+        try {
+            replySteps.record(caller.householdId(), ToolCallLabels.describe(tool, args, result));
+        } catch (RuntimeException e) {
+            log.warn("Could not record the {} call as a reply step", tool, e);
         }
     }
 }

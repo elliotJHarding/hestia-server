@@ -5,6 +5,8 @@ import com.harding.meals.entity.area.Block;
 import com.harding.meals.entity.area.Block.*;
 import com.harding.meals.entity.area.CustomArea;
 import com.harding.meals.entity.area.InsurancePolicy;
+import com.harding.meals.entity.area.CarFinance;
+import com.harding.meals.entity.area.DateSource;
 import com.harding.meals.entity.area.Vehicle;
 import com.harding.meals.entity.user.FamilyGroup;
 import com.harding.meals.repository.CustomAreaRepository;
@@ -47,7 +49,9 @@ public class UpcomingDatesService {
         LocalDate last = today.plusDays(days - 1L);
         FamilyGroup household = households.get(householdId);
         return Stream.of(
-                        vehicleRepository.findAllByHouseholdOrderByName(household).stream().flatMap(this::vehicleDates),
+                        vehicleRepository.findAllByHouseholdOrderByName(household).stream()
+                                .filter(vehicle -> vehicle.getSoldOn() == null)
+                                .flatMap(this::vehicleDates),
                         policyRepository.findAllByHousehold(household).stream().map(this::renewal),
                         areaRepository.findAllByHouseholdOrderByName(household).stream().flatMap(this::areaDates))
                 .flatMap(dates -> dates)
@@ -57,18 +61,21 @@ public class UpcomingDatesService {
     }
 
     private Stream<UpcomingDate> vehicleDates(Vehicle vehicle) {
+        CarFinance finance = vehicle.getFinance();
         return Stream.of(
-                cars(vehicle.getMotDue(), vehicle.getName() + " MOT"),
-                cars(vehicle.getServiceDue(), vehicle.getName() + " service"),
-                cars(vehicle.getRoadTaxDue(), vehicle.getName() + " road tax"));
+                cars(vehicle.getMotDue(), vehicle.getMotDueSource(), vehicle.getName() + " MOT"),
+                cars(vehicle.getServiceDue(), vehicle.getServiceDueSource(), vehicle.getName() + " service"),
+                cars(vehicle.getRoadTaxDue(), vehicle.getRoadTaxDueSource(), vehicle.getName() + " road tax"),
+                cars(finance == null ? null : finance.endsOn(), null, vehicle.getName() + " finance ends"));
     }
 
-    private static UpcomingDate cars(LocalDate date, String title) {
-        return new UpcomingDate(date, title, "cars", "Cars");
+    private static UpcomingDate cars(LocalDate date, DateSource source, String title) {
+        return new UpcomingDate(date, title, "cars", "Cars", source == DateSource.ESTIMATED);
     }
 
     private UpcomingDate renewal(InsurancePolicy policy) {
-        return new UpcomingDate(policy.getRenewalDate(), policy.getName() + " renewal", "insurance", "Insurance");
+        return new UpcomingDate(policy.getRenewalDate(), policy.getName() + " renewal", "insurance", "Insurance",
+                policy.getRenewalDateSource() == DateSource.ESTIMATED);
     }
 
     private Stream<UpcomingDate> areaDates(CustomArea area) {

@@ -28,27 +28,32 @@ public class GmailMailProvider implements MailProvider {
             "id,internalDate,payload(headers,filename,parts(filename,parts(filename,parts(filename))))";
 
     private final GoogleAuthService googleAuthService;
+    private final GmailQuota quota;
 
-    public GmailMailProvider(GoogleAuthService googleAuthService) {
+    public GmailMailProvider(GoogleAuthService googleAuthService, GmailQuota quota) {
         this.googleAuthService = googleAuthService;
+        this.quota = quota;
     }
 
     @Override
     public List<Header> search(AppUser inbox, String query, int max) throws IOException {
         Gmail gmail = googleAuthService.getGmailService(inbox);
-        ListMessagesResponse response = gmail.users().messages().list(ME)
+        String quotaKey = inbox.getId().toString();
+        ListMessagesResponse response = quota.call(quotaKey, GmailQuota.LIST_UNITS, () -> gmail.users().messages()
+                .list(ME)
                 .setQ(query)
                 .setMaxResults((long) max)
-                .execute();
+                .execute());
         if (response.getMessages() == null) {
             return List.of();
         }
         List<Header> headers = new ArrayList<>();
         for (var listed : response.getMessages()) {
-            var message = gmail.users().messages().get(ME, listed.getId())
+            var message = quota.call(quotaKey, GmailQuota.GET_FULL_UNITS, () -> gmail.users().messages()
+                    .get(ME, listed.getId())
                     .setFormat("full")
                     .setFields(HEADER_FIELDS)
-                    .execute();
+                    .execute());
             MessagePart payload = message.getPayload();
             headers.add(new Header(message.getId(), header(payload, "From"), header(payload, "Subject"),
                     instantOf(message.getInternalDate()),
@@ -59,9 +64,11 @@ public class GmailMailProvider implements MailProvider {
 
     @Override
     public Message read(AppUser inbox, String messageId) throws IOException {
-        var message = googleAuthService.getGmailService(inbox).users().messages().get(ME, messageId)
+        Gmail gmail = googleAuthService.getGmailService(inbox);
+        var message = quota.call(inbox.getId().toString(), GmailQuota.GET_FULL_UNITS, () -> gmail.users().messages()
+                .get(ME, messageId)
                 .setFormat("full")
-                .execute();
+                .execute());
         MessagePart payload = message.getPayload();
         List<Attachment> attachments = parts(payload)
                 .filter(part -> isPresent(part.getFilename()))

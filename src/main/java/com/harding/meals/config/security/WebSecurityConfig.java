@@ -67,12 +67,16 @@ public class WebSecurityConfig {
      * Security filter chain for the MCP endpoint, used by the household agent only.
      * The agent signs in with a static agent token, never a session or a member JWT.
      * Each MCP server lets in only its own token class: the main token on /mcp, the reader token on /mcp/reader.
+     * The agent API (/agent/**) is for the main token: the OpenClaw plugin reads Hestia's guides and sends car
+     * pictures there, because MCP cannot carry a file.
      */
+    private static final String AGENT_API = "/agent/**";
+
     @Bean
     @Order(2)
     public SecurityFilterChain agentSecurityFilterChain(HttpSecurity http, AgentTokenService agentTokenService) throws Exception {
         http
-            .securityMatcher(McpServerConfig.MAIN_PATH, McpServerConfig.READER_PATH)
+            .securityMatcher(McpServerConfig.MAIN_PATH, McpServerConfig.READER_PATH, AGENT_API)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .addFilterBefore(new AgentTokenAuthenticationFilter(agentTokenService), AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(authorize -> authorize

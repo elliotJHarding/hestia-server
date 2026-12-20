@@ -1,11 +1,11 @@
 package com.harding.meals.entity.agent;
 
 /**
- * What an agent token can reach. The main agent never reads a mail or document body:
- * only the reader agent can, and the reader agent has no other tools.
+ * What an agent token can reach. The main agent answers members in app chats. The reader agent does
+ * unattended jobs on mail, and has no tools outside them.
  */
 public enum AgentTokenClass {
-    /** Read tools, search_mail and the propose tools. */
+    /** Read tools, search_mail, read_mail, the record tools and the propose tools. */
     MAIN,
     /** read_mail, the car and policy tools, and later read_document, record_receipt and link_week. */
     READER

@@ -5,6 +5,7 @@ import com.harding.meals.entity.chat.ChatMessage;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -36,20 +37,26 @@ public final class ChatDtos {
 
     public record Conversation(UUID id, String title, String area, boolean awaitingReply, List<Message> messages) {
 
-        public static Conversation of(ChatConversation conversation) {
+        /** @param steps the step texts of each agent reply, by reply id */
+        public static Conversation of(ChatConversation conversation, Map<Long, List<String>> steps) {
             return new Conversation(
                     conversation.getId(),
                     conversation.getTitle(),
                     conversation.getArea(),
                     conversation.isAwaitingReply(),
-                    conversation.getMessages().stream().map(Message::of).toList());
+                    conversation.getMessages().stream()
+                            .map(message -> Message.of(message, steps.getOrDefault(message.getId(), List.of())))
+                            .toList());
         }
     }
 
-    public record Message(Long id, ChatMessage.Author author, ChatMessage.Status status, String text, Instant createdAt) {
+    /** @param steps what the agent did for this reply, oldest first. Empty for a member's message. */
+    public record Message(Long id, ChatMessage.Author author, ChatMessage.Status status, String text, Instant createdAt,
+                          List<String> steps) {
 
-        public static Message of(ChatMessage message) {
-            return new Message(message.getId(), message.getAuthor(), message.getStatus(), message.getText(), message.getCreatedAt());
+        public static Message of(ChatMessage message, List<String> steps) {
+            return new Message(message.getId(), message.getAuthor(), message.getStatus(), message.getText(),
+                    message.getCreatedAt(), steps);
         }
     }
 }

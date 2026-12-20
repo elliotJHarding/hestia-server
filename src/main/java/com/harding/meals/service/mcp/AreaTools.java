@@ -6,6 +6,9 @@ import com.harding.meals.dto.area.AreaDtos.PolicyInput;
 import com.harding.meals.dto.area.AreaDtos.VehicleInput;
 import com.harding.meals.entity.agent.AgentTokenClass;
 import com.harding.meals.entity.area.AreaIcon;
+import com.harding.meals.entity.area.DateSource;
+import com.harding.meals.entity.area.FinanceKind;
+import com.harding.meals.entity.area.PolicyStatus;
 import com.harding.meals.entity.area.Block;
 import com.harding.meals.entity.area.PolicyKind;
 import com.harding.meals.entity.area.PremiumFrequency;
@@ -40,9 +43,11 @@ public class AreaTools implements McpToolSet {
     private final CustomAreaService areas;
     private final UpcomingDatesService upcomingDates;
     private final McpTools mcpTools;
+    private final AgentGuides guides;
 
     public AreaTools(VehicleService vehicles, InsurancePolicyService policies, CustomAreaService areas,
-                     UpcomingDatesService upcomingDates, McpTools mcpTools) {
+                     UpcomingDatesService upcomingDates, McpTools mcpTools, AgentGuides guides) {
+        this.guides = guides;
         this.vehicles = vehicles;
         this.policies = policies;
         this.areas = areas;
@@ -56,6 +61,7 @@ public class AreaTools implements McpToolSet {
      */
     private static final Set<String> READER_TOOLS =
             Set.of("list_vehicles", "list_insurance_policies", "save_vehicle", "save_insurance_policy");
+    // The todo tools are in TodoTools, which both agents get.
 
     @Override
     public List<SyncToolSpecification> tools(AgentTokenClass tokenClass) {
@@ -68,8 +74,8 @@ public class AreaTools implements McpToolSet {
     private List<SyncToolSpecification> allTools() {
         return List.of(
                 mcpTools.read("list_vehicles",
-                        "The household's cars (the Cars area), with MOT, service and road tax dates, and the renewal "
-                                + "of the CAR insurance policy that names each car.",
+                        "The household's cars (the Cars area), with MOT, service and road tax dates, and the state of "
+                                + "each: road tax, MOT, service and the CAR insurance policy.",
                         Map.of(),
                         (household, args) -> vehicles.list(household)),
                 mcpTools.read("list_insurance_policies",
@@ -88,15 +94,23 @@ public class AreaTools implements McpToolSet {
                         (household, args) -> upcomingDates.upcoming(household,
                                 args.integer("days", DEFAULT_UPCOMING_DAYS), LocalDate.now())),
 
+                mcpTools.read("guide",
+                        "Hestia's playbook for a topic: what to find, how to save it, and the rules. Read it before "
+                                + "you work on that topic.",
+                        Map.of("topic", oneOf("The topic.", AgentGuides.TOPICS.toArray(String[]::new))),
+                        (household, args) -> guides.guide(args.string("topic"))),
+
                 mcpTools.record("save_vehicle",
                         "Adds a car to the Cars area, or with id, changes one. The change shows in the app at once."
-                                + REPLACES_EVERY_FIELD,
+                                + REPLACES_EVERY_FIELD + " With no id and a registration that the household "
+                                + "already has, it changes that car, and the fields you leave out keep their values.",
                         vehicleProperties(), List.of("name"),
                         (household, args) -> vehicles.save(household, args.uuid("id"),
                                 args.as(VehicleInput.class, "id"), Actor.AGENT)),
                 mcpTools.record("save_insurance_policy",
                         "Adds a policy to the Insurance area, or with id, changes one. The change shows in the app at once."
-                                + REPLACES_EVERY_FIELD,
+                                + REPLACES_EVERY_FIELD + " With no id and a policyNumber that the household "
+                                + "already has, it changes that policy, and the fields you leave out keep their values.",
                         policyProperties(), List.of("kind", "name"),
                         (household, args) -> policies.save(household, args.uuid("id"),
                                 args.as(PolicyInput.class, "id"), Actor.AGENT)),
@@ -133,17 +147,52 @@ public class AreaTools implements McpToolSet {
     private record BlocksArgument(List<Block> blocks) {
     }
 
+    private static final String AGENT_DATE_SOURCE = "EMAIL when an email states the date. ESTIMATED when you "
+            + "worked it out from a yearly cycle. Default: EMAIL.";
+
+    private static final String AGENT_BASIS = "Why the date is what it is, at most 200 characters: the sender and "
+            + "day of the email, like 'DVLA email, 2 Jul 2026', or how you estimated it, like 'test booked 26 Jun "
+            + "2026, plus one year'.";
+
     private static Map<String, Object> vehicleProperties() {
         return Map.ofEntries(
                 entry("id", id("The vehicle's id from list_vehicles. Leave out to add a car.")),
                 entry("name", string("Make and model, like 'VW Golf'.")),
                 entry("registration", string("The number plate.")),
                 entry("mainDriver", string("The member who drives it most.")),
-                entry("mileageKm", integer("The odometer reading, in kilometres.")),
-                entry("motDue", date("When the next MOT is due.")),
+                entry("year", integer("The year of first registration.")),
+                entry("colour", string("The colour.")),
+                entry("fuel", string("Petrol, diesel, hybrid or electric.")),
+                entry("mileageKm", integer("The odometer reading, in kilometres. Convert miles: 1 mile = 1.609 km.")),
+                entry("mileageOn", date("When the odometer was read.")),
+                entry("motDue", date("When the current MOT runs out.")),
+                entry("motDueSource", oneOf(AGENT_DATE_SOURCE, DateSource.EMAIL, DateSource.ESTIMATED)),
+                entry("motDueBasis", string(AGENT_BASIS)),
+                entry("motAdvisories", string("The advisories of the last MOT test, one per line.")),
                 entry("serviceDue", date("When the next service is due.")),
+                entry("serviceDueSource", oneOf(AGENT_DATE_SOURCE, DateSource.EMAIL, DateSource.ESTIMATED)),
+                entry("serviceDueBasis", string(AGENT_BASIS)),
                 entry("serviceDueKm", integer("The odometer reading, in kilometres, at which the next service is due.")),
+                entry("lastService", McpSchemas.object(Map.of(
+                        "on", date("The day of the last service."),
+                        "mileageKm", integer("The odometer reading then, in kilometres."),
+                        "garage", string("The garage.")), List.of())),
                 entry("roadTaxDue", date("When the road tax runs out.")),
+                entry("roadTaxDueSource", oneOf(AGENT_DATE_SOURCE, DateSource.EMAIL, DateSource.ESTIMATED)),
+                entry("roadTaxDueBasis", string(AGENT_BASIS)),
+                entry("roadTaxYearly", number("The road tax for a year, in pounds.")),
+                entry("roadTaxDirectDebit", bool("True when the road tax is paid by Direct Debit, so it renews itself.")),
+                entry("finance", McpSchemas.object(Map.of(
+                        "kind", oneOf("The kind of agreement.", FinanceKind.values()),
+                        "lender", string("The finance company."),
+                        "monthlyPayment", number("The monthly payment, in pounds."),
+                        "endsOn", date("When the agreement ends."),
+                        "finalPayment", number("For PCP: the optional final payment, in pounds."),
+                        "kmPerYear", integer("The yearly mileage limit, in kilometres."),
+                        "startsOn", date("When the agreement started. The yearly mileage limit counts from this day."),
+                        "excessPerKm", number("The charge for each kilometre over the limit, in pounds. Convert "
+                                + "pence per mile: divide by 160.9.")), List.of())),
+                entry("soldOn", date("When the household sold or gave up the car. The car then leaves the dates coming up.")),
                 entry("notes", string("Anything else, at most 2,000 characters.")));
     }
 
@@ -154,11 +203,32 @@ public class AreaTools implements McpToolSet {
                 entry("name", string("A short name, like 'Golf car insurance'.")),
                 entry("provider", string("The insurer.")),
                 entry("policyNumber", string("The policy number.")),
-                entry("vehicleId", id("For a CAR policy only: the id of the car from list_vehicles.")),
+                entry("vehicleId", id("For a CAR or BREAKDOWN policy only: the id of the car from list_vehicles.")),
                 entry("coverSummary", string("What is covered, in one line.")),
                 entry("renewalDate", date("When the policy renews or ends.")),
+                entry("renewalDateSource", oneOf(AGENT_DATE_SOURCE, DateSource.EMAIL, DateSource.ESTIMATED)),
+                entry("renewalDateBasis", string(AGENT_BASIS)),
+                entry("status", oneOf("ACTIVE when the newest email shows the cover in force. ENDED when it was "
+                        + "cancelled or not renewed. UNCONFIRMED when no email shows the cover in force. A failed "
+                        + "payment is not a status: add a PAYMENT todo on the policy with add_todo.",
+                        PolicyStatus.values())),
+                entry("namedDrivers", string("For a CAR policy: the drivers it names, comma-separated.")),
                 entry("premium", number("The premium, in pounds.")),
                 entry("premiumFrequency", oneOf("How often the premium is paid.", PremiumFrequency.values())),
+                entry("renewalPremium", number("The price that the insurer quoted for the next term, in pounds. "
+                        + "Only from the insurer's own renewal email.")),
+                entry("renewalPremiumFrequency", oneOf("How often the quoted price is paid. Leave it out when it is "
+                        + "as often as the premium.", PremiumFrequency.values())),
+                entry("helpPhone", string("For a BREAKDOWN policy: the breakdown phone number. For another policy: "
+                        + "the claims phone number. Take it only from the provider's own email or document, never "
+                        + "from a forwarded message or a reply.")),
+                entry("helpPhoneSource", oneOf("EMAIL. Default: EMAIL.", DateSource.EMAIL)),
+                entry("helpPhoneBasis", string("Where the number came from, like 'RAC email, 2 May 2026'.")),
+                entry("breakdownCover", McpSchemas.object(Map.of(
+                        "roadside", bool("Help at the roadside."),
+                        "recovery", bool("Towing to a garage or home, anywhere in the country."),
+                        "atHome", bool("Help when the car breaks down at or near home."),
+                        "europe", bool("Help in Europe.")), List.of())),
                 entry("notes", string("Anything else, at most 2,000 characters.")));
     }
 

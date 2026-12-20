@@ -5,6 +5,7 @@ import com.harding.meals.properties.AgentProperties;
 import com.harding.meals.repository.ChatMessageRepository;
 import com.harding.meals.service.agent.A2aClient;
 import com.harding.meals.service.agent.A2aTask;
+import com.harding.meals.service.push.PushNotifications;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.task.TaskExecutor;
@@ -15,7 +16,7 @@ import java.time.Instant;
 
 /**
  * Gets the agent's reply for one member message, off the request thread, and writes it
- * to the pending reply. The client polls the conversation to see it.
+ * to the pending reply. The client polls the conversation to see it, and the member's phones get a notification.
  */
 @Component
 public class AgentReplyWorker {
@@ -26,18 +27,22 @@ public class AgentReplyWorker {
     private final ChatMessageRepository messageRepository;
     private final AgentProperties properties;
     private final TaskExecutor taskExecutor;
+    private final PushNotifications notifications;
 
     public AgentReplyWorker(A2aClient a2aClient,
                             ChatMessageRepository messageRepository,
                             AgentProperties properties,
-                            TaskExecutor taskExecutor) {
+                            TaskExecutor taskExecutor,
+                            PushNotifications notifications) {
         this.a2aClient = a2aClient;
         this.messageRepository = messageRepository;
         this.properties = properties;
         this.taskExecutor = taskExecutor;
+        this.notifications = notifications;
     }
 
-    public record AgentRequest(Long pendingReplyId, String contextId, String messageId, String text) {
+    /** maxWait: after this, a reply that has not arrived is shown as failed. */
+    public record AgentRequest(Long pendingReplyId, String contextId, String messageId, String text, Duration maxWait) {
     }
 
     public void fetchReplyLater(AgentRequest request) {
@@ -47,7 +52,8 @@ public class AgentReplyWorker {
     void fetchReply(AgentRequest request) {
         ChatMessage reply = messageRepository.findById(request.pendingReplyId()).orElseThrow();
         try {
-            A2aTask task = awaitFinished(a2aClient.sendMessage(request.contextId(), request.messageId(), request.text()));
+            A2aTask task = awaitFinished(a2aClient.sendMessage(request.contextId(), request.messageId(), request.text()),
+                    request.maxWait());
             if (task.isCompleted()) {
                 reply.complete(task.replyText() != null ? task.replyText() : "(Hestia finished without a reply.)");
             } else if (task.isWorking()) {
@@ -61,10 +67,11 @@ public class AgentReplyWorker {
             reply.fail("Hestia is not reachable at the moment. Try again later.");
         }
         messageRepository.save(reply);
+        notifications.replyFinished(reply);
     }
 
-    private A2aTask awaitFinished(A2aTask task) {
-        Instant deadline = Instant.now().plusSeconds(properties.getMaxReplyWaitSeconds());
+    private A2aTask awaitFinished(A2aTask task, Duration maxWait) {
+        Instant deadline = Instant.now().plus(maxWait);
         while (task.isWorking() && Instant.now().isBefore(deadline)) {
             sleep(Duration.ofSeconds(properties.getPollIntervalSeconds()));
             task = a2aClient.getTask(task.id());

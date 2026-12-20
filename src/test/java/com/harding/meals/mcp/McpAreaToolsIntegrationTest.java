@@ -5,11 +5,17 @@ import com.harding.meals.base.BaseControllerTest;
 import com.harding.meals.entity.agent.AgentTokenClass;
 import com.harding.meals.entity.user.AppUser;
 import com.harding.meals.entity.user.FamilyGroup;
+import com.harding.meals.dto.area.AreaDtos.TodoInput;
 import com.harding.meals.repository.AgentTokenRepository;
 import com.harding.meals.repository.CustomAreaRepository;
 import com.harding.meals.repository.InsurancePolicyRepository;
+import com.harding.meals.repository.TodoRepository;
 import com.harding.meals.repository.VehicleRepository;
 import com.harding.meals.service.agent.AgentTokenService;
+import com.harding.meals.service.area.Actor;
+import com.harding.meals.service.area.TodoService;
+import com.harding.meals.service.area.VehicleService;
+import com.harding.meals.util.VehicleInputBuilder;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -40,9 +47,15 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
     @Autowired
     private VehicleRepository vehicleRepository;
     @Autowired
+    private VehicleService vehicles;
+    @Autowired
     private InsurancePolicyRepository policyRepository;
     @Autowired
     private CustomAreaRepository areaRepository;
+    @Autowired
+    private TodoRepository todoRepository;
+    @Autowired
+    private TodoService todos;
 
     @Value("${server.servlet.context-path:}")
     private String contextPath;
@@ -63,6 +76,7 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
     @AfterEach
     void removeHousehold() {
         agent.close();
+        todoRepository.deleteAll(todoRepository.findAllByHousehold(household));
         policyRepository.deleteAll(policyRepository.findAllByHousehold(household));
         vehicleRepository.deleteAll(vehicleRepository.findAllByHouseholdOrderByName(household));
         areaRepository.deleteAll(areaRepository.findAllByHouseholdOrderByName(household));
@@ -119,8 +133,93 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
         JsonNode upcoming = agent.call("get_upcoming_dates", Map.of("days", 60));
 
         assertThat(car.get("lastChange").get("name").asText()).isEqualTo("Hestia");
-        assertThat(car.get("insuranceRenewal").asText()).isEqualTo(LocalDate.now().plusDays(40).toString());
+        assertThat(car.at("/statuses/insurance/state").asText()).isEqualTo("OK");
+        assertThat(car.at("/statuses/insurance/date").asText()).isEqualTo(LocalDate.now().plusDays(40).toString());
+        assertThat(car.at("/statuses/mot/state").asText()).isEqualTo("DUE_SOON");
         assertThat(upcoming.findValuesAsText("title")).containsExactly("VW Golf MOT", "Golf insurance renewal");
+    }
+
+    @Test
+    void theAgentSavesWhatOwningACarInvolvesAndMarksEstimatedDates() {
+        LocalDate motDue = LocalDate.now().plusDays(20);
+        String golf = agent.call("save_vehicle", Map.ofEntries(
+                entry("name", "VW Golf"), entry("registration", "AB12 CDE"), entry("year", 2019), entry("fuel", "Petrol"),
+                entry("motDue", motDue.toString()), entry("motDueSource", "ESTIMATED"),
+                entry("motDueBasis", "test booked 26 Jun 2026, plus one year"),
+                entry("roadTaxDue", LocalDate.now().plusDays(30).toString()), entry("roadTaxDirectDebit", true),
+                entry("lastService", Map.of("on", "2026-01-12", "mileageKm", 61_000, "garage", "Kwik Fit")),
+                entry("finance", Map.of("kind", "PCP", "lender", "VW Finance", "monthlyPayment", 289,
+                        "endsOn", LocalDate.now().plusDays(50).toString(), "startsOn", "2025-03-31",
+                        "excessPerKm", 0.08)))).get("id").asText();
+        agent.call("save_insurance_policy", Map.of("kind", "BREAKDOWN", "name", "RAC breakdown cover",
+                "vehicleId", golf, "status", "ACTIVE", "helpPhone", "0333 2000 999", "helpPhoneBasis", "RAC email, 2 May 2026",
+                "breakdownCover", Map.of("roadside", true, "recovery", true, "atHome", false)));
+
+        JsonNode car = agent.call("list_vehicles", Map.of()).get(0);
+        JsonNode upcoming = agent.call("get_upcoming_dates", Map.of("days", 60));
+
+        JsonNode breakdown = agent.call("list_insurance_policies", Map.of()).get(0);
+        assertThat(car.get("motDueSource").asText()).isEqualTo("ESTIMATED");
+        assertThat(car.get("motDueBasis").asText()).isEqualTo("test booked 26 Jun 2026, plus one year");
+        assertThat(car.get("roadTaxDueSource").asText()).isEqualTo("EMAIL");
+        assertThat(car.get("lastService").get("garage").asText()).isEqualTo("Kwik Fit");
+        assertThat(car.get("finance").get("lender").asText()).isEqualTo("VW Finance");
+        assertThat(car.at("/finance/excessPerKm").decimalValue()).isEqualByComparingTo("0.08");
+        assertThat(breakdown.get("helpPhone").asText()).isEqualTo("0333 2000 999");
+        assertThat(breakdown.get("helpPhoneSource").asText()).isEqualTo("EMAIL");
+        assertThat(breakdown.at("/breakdownCover/atHome").asBoolean()).isFalse();
+        assertThat(upcoming.findValuesAsText("title"))
+                .containsExactly("VW Golf MOT", "VW Golf road tax", "VW Golf finance ends");
+        assertThat(upcoming.get(0).get("estimated").asBoolean()).isTrue();
+        assertThat(upcoming.get(1).get("estimated").asBoolean()).isFalse();
+    }
+
+    @Test
+    void aFailedPaymentIsATodoOnThePolicyThatTheSameEmailCannotAddAgain() {
+        String golf = agent.call("save_vehicle", Map.of("name", "VW Golf")).get("id").asText();
+        String cover = agent.call("save_insurance_policy", Map.of("kind", "CAR", "name", "Golf insurance",
+                "vehicleId", golf, "renewalDate", LocalDate.now().plusDays(200).toString())).get("id").asText();
+        Map<String, Object> unpaid = Map.of("title", "Pay the Aviva renewal", "kind", "PAYMENT", "policyId", cover,
+                "sourceEmailId", "1:abc", "basis", "Aviva email, 22 Jul 2026");
+
+        String todo = agent.call("add_todo", unpaid).get("id").asText();
+
+        assertThat(agent.call("list_insurance_policies", Map.of()).at("/0/state/state").asText()).isEqualTo("PAYMENT_FAILED");
+        assertThat(agent.call("list_vehicles", Map.of()).at("/0/statuses/insurance/state").asText()).isEqualTo("PAYMENT_FAILED");
+        todos.done(household.getUuid(), java.util.UUID.fromString(todo), Actor.member(alex));
+        assertThat(agent.call("add_todo", unpaid).get("closedBecause").asText()).isEqualTo("DONE");
+        assertThat(agent.call("list_insurance_policies", Map.of()).at("/0/state/state").asText()).isEqualTo("OK");
+        String membersTodo = todos.add(household.getUuid(), new TodoInput("Call Aviva", null, null, null, null,
+                null, null), Actor.member(alex)).id().toString();
+        assertThat(agent.callTool("close_todo", Map.of("id", membersTodo, "basis", "an email")).isError()).isTrue();
+    }
+
+    @Test
+    void theAgentCannotChangeADateThatAMemberSet() {
+        vehicles.save(household.getUuid(), null, new VehicleInputBuilder().name("VW Golf").registration("AB12CDE")
+                .motDue(LocalDate.of(2027, 6, 25)).build(), Actor.member(alex));
+
+        CallToolResult changed = agent.callTool("save_vehicle",
+                Map.of("name", "VW Golf", "registration", "AB12CDE", "motDue", "2027-07-01"));
+        CallToolResult leftOut = agent.callTool("save_vehicle",
+                Map.of("name", "VW Golf", "registration", "AB12CDE", "colour", "Blue"));
+
+        assertThat(McpTestClient.textOf(changed)).startsWith("motDue was set by a member, so you cannot change it.");
+        assertThat(leftOut.isError()).as(McpTestClient.textOf(leftOut)).isFalse();
+        JsonNode car = agent.call("list_vehicles", Map.of()).get(0);
+        assertThat(car.get("motDue").asText()).isEqualTo("2027-06-25");
+        assertThat(car.get("motDueSource").asText()).isEqualTo("MEMBER");
+        assertThat(car.get("colour").asText()).isEqualTo("Blue");
+    }
+
+    @Test
+    void theAgentReadsHestiasGuideForATopic() {
+        JsonNode cars = agent.call("guide", Map.of("topic", "cars"));
+        CallToolResult unknown = agent.callTool("guide", Map.of("topic", "boats"));
+
+        assertThat(cars.get("text").asText()).startsWith("# Cars").contains("Yearly cycles");
+        assertThat(unknown.isError()).isTrue();
+        assertThat(McpTestClient.textOf(unknown)).contains("/topic", "cars", "car-picture");
     }
 
     @Test

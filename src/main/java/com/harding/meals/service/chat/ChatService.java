@@ -2,7 +2,9 @@ package com.harding.meals.service.chat;
 
 import com.harding.meals.entity.chat.ChatConversation;
 import com.harding.meals.entity.chat.ChatMessage;
+import com.harding.meals.entity.chat.ChatTask;
 import com.harding.meals.entity.user.AppUser;
+import com.harding.meals.properties.AgentProperties;
 import com.harding.meals.repository.ChatConversationRepository;
 import com.harding.meals.repository.ChatMessageRepository;
 import com.harding.meals.repository.CustomAreaRepository;
@@ -14,7 +16,9 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -24,11 +28,14 @@ public class ChatService {
     private final ChatMessageRepository messageRepository;
     private final AgentReplyWorker agentReplyWorker;
     private final CustomAreaRepository customAreaRepository;
+    private final AgentProperties properties;
 
     public ChatService(ChatConversationRepository conversationRepository,
                        ChatMessageRepository messageRepository,
                        AgentReplyWorker agentReplyWorker,
-                       CustomAreaRepository customAreaRepository) {
+                       CustomAreaRepository customAreaRepository,
+                       AgentProperties properties) {
+        this.properties = properties;
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.agentReplyWorker = agentReplyWorker;
@@ -37,6 +44,10 @@ public class ChatService {
 
     public ChatConversation startConversation(AppUser owner, String area) {
         return conversationRepository.save(new ChatConversation(owner, area));
+    }
+
+    public Optional<ChatConversation> lastTaskOf(AppUser owner, ChatTask task) {
+        return conversationRepository.findFirstByOwnerAndTaskOrderByUpdatedAtDesc(owner, task);
     }
 
     public List<ChatConversation> conversationsOf(AppUser owner) {
@@ -54,20 +65,36 @@ public class ChatService {
      */
     @Transactional
     public ChatConversation send(AppUser member, UUID conversationId, String text) {
-        ChatConversation conversation = conversationOf(member, conversationId);
+        return send(member, conversationOf(member, conversationId), text, text,
+                Duration.ofSeconds(properties.getMaxReplyWaitSeconds()));
+    }
+
+    /**
+     * Starts a chat in which the server, for the member, gives the agent a task. The member sees shownText,
+     * and the agent gets agentText.
+     */
+    @Transactional
+    public ChatConversation startTask(AppUser member, ChatTask task, String shownText, String agentText,
+                                      Duration maxWait) {
+        ChatConversation conversation = conversationRepository.save(new ChatConversation(member, null, task));
+        return send(member, conversation, shownText, agentText, maxWait);
+    }
+
+    private ChatConversation send(AppUser member, ChatConversation conversation, String shownText, String agentText,
+                                  Duration maxWait) {
         if (conversation.isAwaitingReply()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Hestia is still replying to your last message");
         }
 
-        String agentText = conversation.isUnknownToAgent() ? withChatContext(member, conversation, text) : text;
-        ChatMessage memberMessage = messageRepository.save(conversation.addMemberMessage(text));
+        ChatMessage memberMessage = messageRepository.save(conversation.addMemberMessage(shownText));
         ChatMessage pendingReply = messageRepository.save(conversation.addPendingAgentReply());
 
         AgentRequest request = new AgentRequest(
                 pendingReply.getId(),
                 conversation.a2aContextId(),
                 "hestia-msg-" + memberMessage.getId(),
-                agentText);
+                conversation.isUnknownToAgent() ? withChatContext(member, conversation, agentText) : agentText,
+                maxWait);
         afterCommit(() -> agentReplyWorker.fetchReplyLater(request));
         return conversation;
     }

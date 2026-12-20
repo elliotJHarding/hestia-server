@@ -1,15 +1,29 @@
 package com.harding.meals.controller.area;
 
+import com.harding.meals.entity.area.DateSource;
+import com.harding.meals.service.area.Actor;
+import com.harding.meals.service.area.VehicleService;
+import com.harding.meals.util.VehicleInputBuilder;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import com.harding.meals.dto.area.AreaDtos.VehicleInput;
+import com.harding.meals.dto.area.AreaDtos.VehicleView;
+import java.time.LocalDate;
+import java.util.UUID;
 
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class VehicleControllerIntegrationTest extends AreaControllerTestBase {
+
+    @Autowired
+    private VehicleService vehicles;
 
     private static final Map<String, Object> GOLF = Map.of(
             "name", "VW Golf", "registration", "AB12 CDE", "mainDriver", "Alex",
@@ -38,6 +52,62 @@ class VehicleControllerIntegrationTest extends AreaControllerTestBase {
         putAs(alex, "/vehicles/" + golf, Map.of("name", "VW Golf"))
                 .andExpect(jsonPath("$.registration").doesNotExist())
                 .andExpect(jsonPath("$.motDue").doesNotExist());
+    }
+
+    @Test
+    void addingAKnownRegistrationChangesThatCarAndKeepsTheFieldsLeftOut() throws Exception {
+        String golf = created(alex, "/vehicles", GOLF);
+
+        String again = created(sam, "/vehicles", Map.of("name", "VW Golf", "registration", "ab12cde", "motDue", "2027-02-01"));
+
+        assertThat(again).isEqualTo(golf);
+        getAs(alex, "/vehicles")
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].motDue").value("2027-02-01"))
+                .andExpect(jsonPath("$[0].mileageKm").value(28450))
+                .andExpect(jsonPath("$[0].registration").value("ab12cde"));
+    }
+
+    @Test
+    void aMemberKeepsTheSourceOfADateTheyLeaveAloneAndOwnsADateTheyChange() throws Exception {
+        String golf = vehicles.save(alex.getFamilyGroup().getUuid(), null, new VehicleInputBuilder().name("VW Golf")
+                .motDue(LocalDate.of(2027, 1, 9), DateSource.ESTIMATED).build(), Actor.AGENT).id().toString();
+
+        putAs(alex, "/vehicles/" + golf, Map.of("name", "VW Golf", "motDue", "2027-01-09", "mileageKm", 29000))
+                .andExpect(jsonPath("$.motDueSource").value("ESTIMATED"));
+        putAs(alex, "/vehicles/" + golf, Map.of("name", "VW Golf", "motDue", "2027-02-01"))
+                .andExpect(jsonPath("$.motDueSource").value("MEMBER"));
+    }
+
+    @Test
+    void aMemberChangeToADateClearsTheAgentsBasisForIt() throws Exception {
+        String golf = vehicles.save(alex.getFamilyGroup().getUuid(), null, new VehicleInput("VW Golf", null, null,
+                null, null, null, null, null, LocalDate.of(2027, 1, 9), DateSource.EMAIL, "Kwik Fit email, 9 Jan 2026",
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null),
+                Actor.AGENT).id().toString();
+
+        putAs(alex, "/vehicles/" + golf, Map.of("name", "VW Golf", "motDue", "2027-01-09", "motDueBasis", "ignored"))
+                .andExpect(jsonPath("$.motDueBasis").value("Kwik Fit email, 9 Jan 2026"));
+        putAs(alex, "/vehicles/" + golf, Map.of("name", "VW Golf", "motDue", "2027-02-01"))
+                .andExpect(jsonPath("$.motDueBasis").doesNotExist());
+    }
+
+    @Test
+    void aSoldCarLeavesTheDatesComingUp() throws Exception {
+        created(alex, "/vehicles", Map.of("name", "VW Golf", "motDue", LocalDate.now().plusDays(10).toString(),
+                "soldOn", LocalDate.now().minusDays(1).toString()));
+
+        getAs(alex, "/areas/upcoming?days=30").andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void theSameRegistrationInAnotherHouseholdIsAnotherCar() throws Exception {
+        String golf = created(alex, "/vehicles", GOLF);
+
+        String ollysCar = created(olly, "/vehicles", GOLF);
+
+        assertThat(ollysCar).isNotEqualTo(golf);
+        getAs(alex, "/vehicles").andExpect(jsonPath("$.length()").value(1));
     }
 
     @Test

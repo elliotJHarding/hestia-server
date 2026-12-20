@@ -1,6 +1,7 @@
 package com.harding.meals.repository;
 
 import com.harding.meals.entity.chat.ChatConversation;
+import com.harding.meals.entity.chat.ChatTask;
 import com.harding.meals.entity.user.AppUser;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -13,4 +14,6 @@ public interface ChatConversationRepository extends JpaRepository<ChatConversati
     List<ChatConversation> findAllByOwnerOrderByUpdatedAtDesc(AppUser owner);
 
     Optional<ChatConversation> findByIdAndOwner(UUID id, AppUser owner);
+
+    Optional<ChatConversation> findFirstByOwnerAndTaskOrderByUpdatedAtDesc(AppUser owner, ChatTask task);
 }

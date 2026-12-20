@@ -30,6 +30,10 @@ public class ChatConversation {
 
     private String title;
 
+    /** Null for a chat that the member started. */
+    @Enumerated(EnumType.STRING)
+    private ChatTask task;
+
     @Column(nullable = false)
     private Instant updatedAt;
 
@@ -41,8 +45,13 @@ public class ChatConversation {
     }
 
     public ChatConversation(AppUser owner, String area) {
+        this(owner, area, null);
+    }
+
+    public ChatConversation(AppUser owner, String area, ChatTask task) {
         this.owner = owner;
         this.area = area;
+        this.task = task;
         this.updatedAt = Instant.now();
     }
 
@@ -80,6 +89,7 @@ public class ChatConversation {
     public AppUser getOwner() { return owner; }
     public String getArea() { return area; }
     public String getTitle() { return title; }
+    public ChatTask getTask() { return task; }
     public Instant getUpdatedAt() { return updatedAt; }
     public List<ChatMessage> getMessages() { return messages; }
 }

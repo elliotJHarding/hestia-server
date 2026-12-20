@@ -2,6 +2,7 @@ package com.harding.meals.service.area;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -61,7 +62,23 @@ final class Fields {
         return value;
     }
 
-    /** The list, or an empty list for null. */
+    /** The value, or kept when the value is left out. */
+    static <T> T orKept(T value, T kept) {
+        return value != null ? value : kept;
+    }
+
+    /**
+     * True when two references, such as a number plate or a policy number, are the same.
+     * Case and spaces do not count: "ab12 cde" is "AB12CDE".
+     */
+    static boolean sameReference(String a, String b) {
+        return a != null && b != null && normalisedReference(a).equals(normalisedReference(b));
+    }
+
+    private static String normalisedReference(String reference) {
+        return reference.replaceAll("\\s", "").toUpperCase(Locale.ROOT);
+    }
+
     static <T> List<T> atMost(String field, List<T> values, int max) {
         if (values == null) {
             return List.of();

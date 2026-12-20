@@ -5,6 +5,7 @@ import com.harding.meals.config.security.AgentAuthentication;
 import com.harding.meals.entity.agent.AgentTokenClass;
 import com.harding.meals.service.mcp.McpToolSet;
 import com.harding.meals.service.mcp.McpTools;
+import com.harding.meals.service.mcp.AgentGuides;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.McpServer;
@@ -32,7 +33,8 @@ public class McpServerConfig {
     public static final String MAIN_PATH = "/mcp";
     public static final String READER_PATH = "/mcp/reader";
 
-    private static final String INSTRUCTIONS = "Hestia holds one household's data. Every tool reads or writes the "
+    /** The reader agent gets these. The main agent gets Hestia's core guide. */
+    private static final String READER_INSTRUCTIONS = "Hestia holds one household's data. Every tool reads or writes the "
             + "household of your token only. Record tools write at once, with no approval; members see each change in the app.";
 
     @Bean
@@ -57,14 +59,14 @@ public class McpServerConfig {
 
     @Bean(destroyMethod = "close")
     McpStatelessSyncServer mainMcpServer(HttpServletStatelessServerTransport mainMcpTransport, ObjectMapper objectMapper,
-                                         List<McpToolSet> toolSets) {
-        return server(mainMcpTransport, objectMapper, toolsOf(toolSets, AgentTokenClass.MAIN));
+                                         List<McpToolSet> toolSets, AgentGuides guides) {
+        return server(mainMcpTransport, objectMapper, guides.core(), toolsOf(toolSets, AgentTokenClass.MAIN));
     }
 
     @Bean(destroyMethod = "close")
     McpStatelessSyncServer readerMcpServer(HttpServletStatelessServerTransport readerMcpTransport, ObjectMapper objectMapper,
                                            List<McpToolSet> toolSets) {
-        return server(readerMcpTransport, objectMapper, toolsOf(toolSets, AgentTokenClass.READER));
+        return server(readerMcpTransport, objectMapper, READER_INSTRUCTIONS, toolsOf(toolSets, AgentTokenClass.READER));
     }
 
     private static HttpServletStatelessServerTransport transport(String path, ObjectMapper objectMapper) {
@@ -87,10 +89,10 @@ public class McpServerConfig {
     }
 
     private static McpStatelessSyncServer server(HttpServletStatelessServerTransport transport, ObjectMapper objectMapper,
-                                                 List<SyncToolSpecification> tools) {
+                                                 String instructions, List<SyncToolSpecification> tools) {
         return McpServer.sync(transport)
                 .serverInfo("hestia", "0.1.0")
-                .instructions(INSTRUCTIONS)
+                .instructions(instructions)
                 .jsonMapper(new JacksonMcpJsonMapper(objectMapper))
                 .capabilities(ServerCapabilities.builder().tools(false).build())
                 .tools(tools)

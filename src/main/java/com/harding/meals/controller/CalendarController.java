@@ -48,9 +48,15 @@ public class CalendarController {
         return calendarService.isAuthorized(principal);
     }
 
+    /** Takes every calendar with its intended active flag, as in meals-contracts.yaml, and returns the list as saved. */
     @PostMapping("calendar/active")
-    public void updateActiveCalendars(@RequestBody List<String> activeCalendarIds, @AuthenticationPrincipal AppUser principal) {
+    public List<Calendar> updateActiveCalendars(@RequestBody List<Calendar> calendars, @AuthenticationPrincipal AppUser principal) throws IOException {
+        List<String> activeCalendarIds = calendars.stream()
+                .filter(calendar -> Boolean.TRUE.equals(calendar.getActive()))
+                .map(Calendar::getId)
+                .toList();
         calendarService.updateActiveCalendars(principal, activeCalendarIds);
+        return calendarService.findAllCalendars(principal);
     }
 
 }
