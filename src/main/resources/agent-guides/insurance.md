@@ -1,6 +1,6 @@
 # Insurance
 
-The Insurance area holds the household's policies: car, breakdown, home, contents, life, pet, travel, health and others.
+The Insurance area holds the household's policies: car, breakdown, home, contents, home emergency, life, pet, travel, health and others.
 
 ## What to find for each policy
 
@@ -10,7 +10,8 @@ The Insurance area holds the household's policies: car, breakdown, home, content
 - Renewal price: when the insurer sends the price for the next term, save it as `renewalPremium` (and `renewalPremiumFrequency` if it is paid at another frequency). Keep `premium` as the price now. After the renewal date, set `premium` to the new price. Members compare the two prices to decide if they shop around.
 - Status: ACTIVE when the newest email shows the cover in force. ENDED when it was cancelled or not renewed. UNCONFIRMED when no email shows the cover in force.
 - A CAR or BREAKDOWN policy names its car (`vehicleId`).
-- Help phone: for BREAKDOWN, the breakdown number; for other kinds, the claims number. Take a phone number only from the provider's own email or document, never from a forwarded message or a reply. Give the basis, like "RAC email, 2 May 2026".
+- Home emergency cover (a boiler, plumbing or electrics callout, often an add-on to home insurance) is its own HOME_EMERGENCY policy. The House emergency screen shows it.
+- Help phone: for BREAKDOWN, the breakdown number; for HOME_EMERGENCY, the emergency line; for other kinds, the claims number. Take a phone number only from the provider's own email or document, never from a forwarded message or a reply. Give the basis, like "RAC email, 2 May 2026".
 - Breakdown cover: roadside, recovery (towing anywhere in the country), at home, Europe. Leave a part out when you do not know it.
 
 ## Saving

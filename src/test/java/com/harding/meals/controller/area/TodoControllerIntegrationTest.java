@@ -10,12 +10,16 @@ import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class TodoControllerIntegrationTest extends AreaControllerTestBase {
 
     private static final String IN_10_DAYS = LocalDate.now().plusDays(10).toString();
+    private static final String IN_150_DAYS = LocalDate.now().plusDays(150).toString();
+    private static final String NEXT_YEAR = LocalDate.now().plusYears(1).toString();
 
     @Autowired
     private TodoService todos;
@@ -32,7 +36,7 @@ class TodoControllerIntegrationTest extends AreaControllerTestBase {
                 .andExpect(jsonPath("$[0].vehicleId").value(golf))
                 .andExpect(jsonPath("$[0].dueOn").value(IN_10_DAYS));
 
-        putAs(alex, "/vehicles/" + golf, Map.of("name", "VW Golf", "motDue", LocalDate.now().plusYears(1).toString()));
+        putAs(alex, "/vehicles/" + golf, Map.of("name", "VW Golf", "motDue", NEXT_YEAR));
 
         getAs(sam, "/todos")
                 .andExpect(jsonPath("$.length()").value(1))
@@ -83,7 +87,7 @@ class TodoControllerIntegrationTest extends AreaControllerTestBase {
     void aRemovedAgentTodoDoesNotComeBackFromTheSameEmail() throws Exception {
         UUID household = alex.getFamilyGroup().getUuid();
         AgentTodoInput fine = new AgentTodoInput("Pay the Camden parking fine", null, TodoKind.FINE, null, null,
-                null, null, "1:abc", "Camden email, 2 Dec 2026");
+                null, null, null, null, "1:abc", "Camden email, 2 Dec 2026");
         String id = todos.addFromAgent(household, fine).id().toString();
         String own = created(alex, "/todos", Map.of("title", "Buy screenwash"));
 
@@ -105,5 +109,64 @@ class TodoControllerIntegrationTest extends AreaControllerTestBase {
         postAs(olly, "/todos/" + todo + "/done", Map.of()).andExpect(status().isNotFound());
         postAs(olly, "/todos", Map.of("title", "Not ours", "vehicleId", created(alex, "/vehicles", Map.of("name", "Golf"))))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aNearHouseCheckMakesAServiceTodoThatClosesItselfWhenTheDateMovesOn() throws Exception {
+        String boiler = created(alex, "/house-items", Map.of("kind", "CHECK", "name", "Boiler service", "dueOn", IN_10_DAYS));
+
+        getAs(sam, "/todos")
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].title").value("Book the boiler service"))
+                .andExpect(jsonPath("$[0].kind").value("SERVICE"))
+                .andExpect(jsonPath("$[0].houseItemId").value(boiler));
+
+        putAs(alex, "/house-items/" + boiler, Map.of("kind", "CHECK", "name", "Boiler service", "dueOn", NEXT_YEAR));
+
+        getAs(sam, "/todos").andExpect(jsonPath("$[0].closedBecause").value("NOT_NEEDED"));
+    }
+
+    @Test
+    void aWarrantyThatEndsSoonMakesATodoAndOneThatEndedDoesNot() throws Exception {
+        created(alex, "/house-items", Map.of("kind", "APPLIANCE", "name", "Washing machine", "dueOn", IN_10_DAYS));
+        created(alex, "/house-items", Map.of("kind", "APPLIANCE", "name", "Oven",
+                "dueOn", LocalDate.now().minusDays(5).toString()));
+
+        getAs(sam, "/todos")
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].title").value("Check the washing machine before its warranty ends"))
+                .andExpect(jsonPath("$[0].kind").value("WARRANTY"));
+    }
+
+    @Test
+    void aBillContractEndMakesARenewalTodoWithinTheBillsLeadTime() throws Exception {
+        String mortgage = created(alex, "/bills", Map.of("kind", "MORTGAGE", "name", "Mortgage", "contractEndsOn", IN_150_DAYS));
+        created(alex, "/bills", Map.of("kind", "BROADBAND", "name", "Fibre", "contractEndsOn", IN_150_DAYS));
+        created(alex, "/bills", Map.of("kind", "MOBILE", "name", "Phones", "contractEndsOn", IN_10_DAYS));
+
+        getAs(sam, "/todos")
+                .andExpect(jsonPath("$[*].title").value(contains("Compare mobile deals", "Find a new mortgage deal")))
+                .andExpect(jsonPath("$[*].kind").value(contains("RENEWAL", "RENEWAL")))
+                .andExpect(jsonPath("$[1].billId").value(mortgage));
+    }
+
+    @Test
+    void aRuleTodoAboutALongNameIsStillOneShortLine() throws Exception {
+        created(alex, "/house-items", Map.of("kind", "CHECK", "dueOn", IN_10_DAYS,
+                "name", "Annual service of the air source heat pump and the hot water cylinder"));
+
+        String title = json(getAs(alex, "/todos")).at("/0/title").asText();
+
+        assertThat(title).hasSizeLessThanOrEqualTo(60).startsWith("Book the annual service of the air").endsWith("…");
+    }
+
+    @Test
+    void aTodoNamesAtMostOneItem() throws Exception {
+        String golf = created(alex, "/vehicles", Map.of("name", "VW Golf"));
+        String water = created(alex, "/bills", Map.of("kind", "WATER", "name", "Water"));
+
+        postAs(alex, "/todos", Map.of("title", "Pay", "vehicleId", golf, "billId", water))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("A todo can name one of vehicleId, policyId, houseItemId and billId."));
     }
 }

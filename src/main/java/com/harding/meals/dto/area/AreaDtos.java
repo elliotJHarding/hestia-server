@@ -97,9 +97,12 @@ public final class AreaDtos {
                              String helpPhoneBasis, BreakdownCover breakdownCover, String notes, Source lastChange) {
     }
 
-    /** A member's todo. kind defaults to OTHER. vehicleId and policyId say what the todo is about. */
+    /**
+     * A member's todo. kind defaults to OTHER. vehicleId, policyId, houseItemId or billId says what the todo is
+     * about: at most one of them.
+     */
     public record TodoInput(String title, String notes, TodoKind kind, LocalDate dueOn, BigDecimal amount,
-                            UUID vehicleId, UUID policyId) {
+                            UUID vehicleId, UUID policyId, UUID houseItemId, UUID billId) {
     }
 
     /**
@@ -107,12 +110,73 @@ public final class AreaDtos {
      * the same kind of todo twice, even after a member closed it.
      */
     public record AgentTodoInput(String title, String notes, TodoKind kind, LocalDate dueOn, BigDecimal amount,
-                                 UUID vehicleId, UUID policyId, String sourceEmailId, String basis) {
+                                 UUID vehicleId, UUID policyId, UUID houseItemId, UUID billId,
+                                 String sourceEmailId, String basis) {
     }
 
     public record TodoView(UUID id, String title, String notes, TodoKind kind, LocalDate dueOn, BigDecimal amount,
-                           UUID vehicleId, UUID policyId, TodoOrigin origin, String basis, LocalDate createdOn,
-                           LocalDate closedOn, Todo.Closed closedBecause, String closedBy, Source lastChange) {
+                           UUID vehicleId, UUID policyId, UUID houseItemId, UUID billId, TodoOrigin origin,
+                           String basis, LocalDate createdOn, LocalDate closedOn, Todo.Closed closedBecause,
+                           String closedBy, Source lastChange) {
+    }
+
+    /** A member's PUT replaces every field. The agent's save keeps the fields it leaves out, and fills only empty ones. */
+    public record HouseInput(String address, String postcode, String propertyType, Integer bedrooms,
+                             Integer floorAreaM2, Tenure tenure, LocalDate since, String councilTaxBand, String council,
+                             String energyRating, Integer energyScore, LocalDate energyValidUntil, String heating,
+                             String stopcock, String fuseBox, String gasMeter, String electricityMeter,
+                             String spareKey, String notes) {
+    }
+
+    /** pictureMadeAt is null when the house has no drawing. pictureSource says what it was drawn from. */
+    public record HouseView(String address, String postcode, String propertyType, Integer bedrooms,
+                            Integer floorAreaM2, Tenure tenure, LocalDate since, String councilTaxBand, String council,
+                            String energyRating, Integer energyScore, LocalDate energyValidUntil, String heating,
+                            String stopcock, String fuseBox, String gasMeter, String electricityMeter,
+                            String spareKey, String notes, Instant pictureMadeAt, String pictureSource,
+                            Source lastChange) {
+    }
+
+    /** dueOnSource and dueOnBasis work like a car date's source and basis. */
+    public record HouseItemInput(HouseItemKind kind, String name, String detail, LocalDate lastDone, LocalDate dueOn,
+                                 DateSource dueOnSource, String dueOnBasis, Integer everyMonths, String phone,
+                                 BigDecimal cost, String notes) {
+    }
+
+    public record HouseItemView(UUID id, HouseItemKind kind, String name, String detail, LocalDate lastDone,
+                                LocalDate dueOn, DateSource dueOnSource, String dueOnBasis, Integer everyMonths,
+                                String phone, BigDecimal cost, String notes, StatusView state, Source lastChange) {
+    }
+
+    /** newAmount, newAmountFrom and newAmountBasis are a price change that the provider announced. */
+    public record BillInput(BillKind kind, String name, String provider, String accountNumber, BigDecimal amount,
+                            BillFrequency frequency, Integer paymentsPerYear, Integer paymentDay, Integer paymentMonth,
+                            PaymentMethod paymentMethod, LocalDate contractEndsOn, DateSource contractEndsOnSource,
+                            String contractEndsOnBasis, BigDecimal newAmount, LocalDate newAmountFrom,
+                            String newAmountBasis, String tariff, String notes) {
+    }
+
+    /** yearlyCost is amount times the payments a year. */
+    public record BillView(UUID id, BillKind kind, String name, String provider, String accountNumber,
+                           BigDecimal amount, BillFrequency frequency, Integer paymentsPerYear, Integer paymentDay,
+                           Integer paymentMonth, PaymentMethod paymentMethod, BigDecimal yearlyCost,
+                           LocalDate contractEndsOn, DateSource contractEndsOnSource, String contractEndsOnBasis,
+                           BigDecimal newAmount, LocalDate newAmountFrom, String newAmountBasis, String tariff,
+                           String notes, StatusView state, Source lastChange) {
+    }
+
+    public record MeterReadingInput(LocalDate readOn, BigDecimal electricityKwh, BigDecimal gasM3, BigDecimal waterM3,
+                                    Boolean supplierEstimate) {
+    }
+
+    public record MeterReadingView(UUID id, UUID billId, LocalDate readOn, BigDecimal electricityKwh,
+                                   BigDecimal gasM3, BigDecimal waterM3, boolean supplierEstimate, String by) {
+
+        public static MeterReadingView of(MeterReading reading) {
+            return new MeterReadingView(reading.getId(), reading.getBill().getId(), reading.getReadOn(),
+                    reading.getElectricityKwh(), reading.getGasM3(), reading.getWaterM3(),
+                    reading.isSupplierEstimate(), reading.getBy());
+        }
     }
 
     public record NewArea(String key, String name, AreaIcon icon, String purpose, List<Block> blocks) {

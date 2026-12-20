@@ -1,6 +1,7 @@
 package com.harding.meals.controller.area;
 
 import com.harding.meals.controller.mail.MailController;
+import com.harding.meals.service.maps.StreetViewUnavailableException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -11,6 +12,7 @@ import java.util.NoSuchElementException;
 /**
  * The area and mail services give a broken rule as an IllegalArgumentException and a missing item as a
  * NoSuchElementException, for both the app and the agent. Here they become 400 and 404, with the message.
+ * A Street View that Hestia cannot reach is 503: the rest of the House area still works.
  */
 @RestControllerAdvice(basePackageClasses = {AreaExceptionHandler.class, MailController.class})
 class AreaExceptionHandler {
@@ -23,5 +25,10 @@ class AreaExceptionHandler {
     @ExceptionHandler(NoSuchElementException.class)
     ProblemDetail notFound(NoSuchElementException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    @ExceptionHandler(StreetViewUnavailableException.class)
+    ProblemDetail streetViewUnavailable(StreetViewUnavailableException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
     }
 }

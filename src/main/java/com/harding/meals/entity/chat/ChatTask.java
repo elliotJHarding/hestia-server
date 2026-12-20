@@ -5,5 +5,7 @@ public enum ChatTask {
     /** Fill the areas from the member's inbox. */
     DISCOVERY,
     /** Draw a car's picture and attach it to the car. */
-    CAR_PICTURE
+    CAR_PICTURE,
+    /** Draw the house from its Street View photo and attach it to the house. */
+    HOUSE_PICTURE
 }

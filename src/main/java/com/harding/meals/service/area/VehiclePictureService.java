@@ -13,14 +13,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.imageio.ImageIO;
-import java.awt.Image;
-import java.awt.RenderingHints;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -36,8 +28,6 @@ public class VehiclePictureService {
 
     private static final Logger log = LoggerFactory.getLogger(VehiclePictureService.class);
 
-    static final int MAX_UPLOAD_BYTES = 8_000_000;
-    static final int MAX_WIDTH = 640;
     private static final Duration MAX_DRAW_WAIT = Duration.ofMinutes(10);
 
     private final VehicleService vehicles;
@@ -53,11 +43,11 @@ public class VehiclePictureService {
         this.chatService = chatService;
     }
 
-    /** Stores the agent's drawing, at most MAX_WIDTH pixels wide, as a PNG that keeps its clear background. */
+    /** Stores the agent's drawing, as Pictures makes it. */
     @Transactional
     public void attach(UUID householdId, UUID vehicleId, byte[] upload) {
         Vehicle vehicle = vehicles.find(households.get(householdId), vehicleId);
-        byte[] png = pngOf(upload);
+        byte[] png = Pictures.pngOf(upload);
         VehiclePicture picture = pictureRepository.findById(vehicle.getId()).orElseGet(() -> new VehiclePicture(vehicle));
         picture.replace(png, Instant.now());
         pictureRepository.save(picture);
@@ -99,39 +89,5 @@ public class VehiclePictureService {
         } catch (RuntimeException e) {
             log.warn("Could not ask the agent to draw vehicle {}", after.id(), e);
         }
-    }
-
-    private static byte[] pngOf(byte[] upload) {
-        if (upload == null || upload.length == 0) {
-            throw new IllegalArgumentException("The picture is empty.");
-        }
-        if (upload.length > MAX_UPLOAD_BYTES) {
-            throw new IllegalArgumentException("The picture is larger than " + MAX_UPLOAD_BYTES + " bytes.");
-        }
-        try {
-            BufferedImage image = ImageIO.read(new ByteArrayInputStream(upload));
-            if (image == null) {
-                throw new IllegalArgumentException("The picture is not a PNG or JPEG image.");
-            }
-            ByteArrayOutputStream png = new ByteArrayOutputStream();
-            ImageIO.write(scaled(image), "png", png);
-            return png.toByteArray();
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not read the picture", e);
-        }
-    }
-
-    private static BufferedImage scaled(BufferedImage image) {
-        if (image.getWidth() <= MAX_WIDTH && image.getType() == BufferedImage.TYPE_INT_ARGB) {
-            return image;
-        }
-        int width = Math.min(MAX_WIDTH, image.getWidth());
-        int height = Math.max(1, Math.round(image.getHeight() * (width / (float) image.getWidth())));
-        BufferedImage scaled = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        var graphics = scaled.createGraphics();
-        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-        graphics.drawImage(image.getScaledInstance(width, height, Image.SCALE_SMOOTH), 0, 0, null);
-        graphics.dispose();
-        return scaled;
     }
 }

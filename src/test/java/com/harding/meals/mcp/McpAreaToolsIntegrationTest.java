@@ -6,13 +6,19 @@ import com.harding.meals.entity.agent.AgentTokenClass;
 import com.harding.meals.entity.user.AppUser;
 import com.harding.meals.entity.user.FamilyGroup;
 import com.harding.meals.dto.area.AreaDtos.TodoInput;
+import com.harding.meals.dto.area.AreaDtos.HouseInput;
 import com.harding.meals.repository.AgentTokenRepository;
+import com.harding.meals.repository.BillRepository;
 import com.harding.meals.repository.CustomAreaRepository;
+import com.harding.meals.repository.HouseItemRepository;
+import com.harding.meals.repository.HouseRepository;
 import com.harding.meals.repository.InsurancePolicyRepository;
+import com.harding.meals.repository.MeterReadingRepository;
 import com.harding.meals.repository.TodoRepository;
 import com.harding.meals.repository.VehicleRepository;
 import com.harding.meals.service.agent.AgentTokenService;
 import com.harding.meals.service.area.Actor;
+import com.harding.meals.service.area.HouseService;
 import com.harding.meals.service.area.TodoService;
 import com.harding.meals.service.area.VehicleService;
 import com.harding.meals.util.VehicleInputBuilder;
@@ -56,6 +62,16 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
     private TodoRepository todoRepository;
     @Autowired
     private TodoService todos;
+    @Autowired
+    private HouseService houses;
+    @Autowired
+    private HouseRepository houseRepository;
+    @Autowired
+    private HouseItemRepository houseItemRepository;
+    @Autowired
+    private BillRepository billRepository;
+    @Autowired
+    private MeterReadingRepository readingRepository;
 
     @Value("${server.servlet.context-path:}")
     private String contextPath;
@@ -77,6 +93,11 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
     void removeHousehold() {
         agent.close();
         todoRepository.deleteAll(todoRepository.findAllByHousehold(household));
+        billRepository.findAllByHousehold(household)
+                .forEach(bill -> readingRepository.deleteAll(readingRepository.findAllByBillOrderByReadOnDesc(bill)));
+        billRepository.deleteAll(billRepository.findAllByHousehold(household));
+        houseItemRepository.deleteAll(houseItemRepository.findAllByHousehold(household));
+        houseRepository.findByHousehold(household).ifPresent(houseRepository::delete);
         policyRepository.deleteAll(policyRepository.findAllByHousehold(household));
         vehicleRepository.deleteAll(vehicleRepository.findAllByHouseholdOrderByName(household));
         areaRepository.deleteAll(areaRepository.findAllByHouseholdOrderByName(household));
@@ -190,7 +211,7 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
         assertThat(agent.call("add_todo", unpaid).get("closedBecause").asText()).isEqualTo("DONE");
         assertThat(agent.call("list_insurance_policies", Map.of()).at("/0/state/state").asText()).isEqualTo("OK");
         String membersTodo = todos.add(household.getUuid(), new TodoInput("Call Aviva", null, null, null, null,
-                null, null), Actor.member(alex)).id().toString();
+                null, null, null, null), Actor.member(alex)).id().toString();
         assertThat(agent.callTool("close_todo", Map.of("id", membersTodo, "basis", "an email")).isError()).isTrue();
     }
 
@@ -218,6 +239,8 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
         CallToolResult unknown = agent.callTool("guide", Map.of("topic", "boats"));
 
         assertThat(cars.get("text").asText()).startsWith("# Cars").contains("Yearly cycles");
+        assertThat(agent.call("guide", Map.of("topic", "house-picture")).get("text").asText())
+                .contains("hestia_street_view", "openai/gpt-image-1.5", "house: true");
         assertThat(unknown.isError()).isTrue();
         assertThat(McpTestClient.textOf(unknown)).contains("/topic", "cars", "car-picture");
     }
@@ -248,5 +271,62 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
         assertThat(McpTestClient.textOf(builtInKey)).isEqualTo("'cars' is a built-in area. Use another key.");
         assertThat(unknownBlock.isError()).isTrue();
         assertThat(McpTestClient.textOf(missingArea)).isEqualTo("The household has no area 'garden'.");
+    }
+
+    // --- House and Bills
+
+    @Test
+    void theAgentFillsTheHouseButKeepsWhatAMemberWrote() {
+        assertThat(agent.call("get_house", Map.of()).isNull()).isTrue();
+        houses.save(household.getUuid(), objectMapper.convertValue(Map.of("address", "9 Example Close, Wokingham",
+                "stopcock", "Under the kitchen sink"), HouseInput.class), Actor.member(alex));
+
+        agent.call("save_house", Map.of("stopcock", "In the garage", "councilTaxBand", "E",
+                "council", "Wokingham Borough Council"));
+
+        JsonNode house = agent.call("get_house", Map.of());
+        assertThat(house.get("stopcock").asText()).isEqualTo("Under the kitchen sink");
+        assertThat(house.get("address").asText()).isEqualTo("9 Example Close, Wokingham");
+        assertThat(house.get("councilTaxBand").asText()).isEqualTo("E");
+        assertThat(house.at("/lastChange/name").asText()).isEqualTo("Hestia");
+    }
+
+    @Test
+    void theAgentSavesHouseItemsAndBillsAndSeesTheirDatesComingUp() {
+        LocalDate today = LocalDate.now();
+        agent.call("save_house_item", Map.of("kind", "APPLIANCE", "name", "Washing machine", "detail", "Bosch Serie 6",
+                "dueOn", today.plusDays(40).toString(), "dueOnSource", "ESTIMATED",
+                "dueOnBasis", "bought 3 Mar 2025, 2-year warranty"));
+        agent.call("save_house_item", Map.of("kind", "CONTACT", "name", "Plumber", "phone", "07700 900123"));
+        agent.call("save_bill", Map.of("kind", "ENERGY", "name", "Gas and electricity", "amount", 120,
+                "frequency", "MONTHLY", "contractEndsOn", today.plusDays(50).toString(),
+                "newAmount", 135, "newAmountFrom", today.plusDays(20).toString(),
+                "newAmountBasis", "Octopus email, 16 Dec 2026"));
+
+        JsonNode upcoming = agent.call("get_upcoming_dates", Map.of("days", 60));
+
+        assertThat(upcoming.findValuesAsText("title")).containsExactly(
+                "Gas and electricity price changes", "Washing machine warranty ends", "Gas and electricity contract ends");
+        assertThat(upcoming.findValuesAsText("area")).containsExactly("bills", "house", "bills");
+        assertThat(upcoming.get(1).get("estimated").asBoolean()).isTrue();
+        assertThat(agent.call("list_house_items", Map.of()).at("/0/dueOnSource").asText()).isEqualTo("ESTIMATED");
+        assertThat(agent.call("list_bills", Map.of()).at("/0/yearlyCost").decimalValue()).isEqualByComparingTo("1440");
+    }
+
+    @Test
+    void aFailedBillPaymentIsATodoOnTheBillAndASuppliersReadingIsByTheProvider() {
+        String energy = agent.call("save_bill", Map.of("kind", "ENERGY", "name", "Gas and electricity",
+                "provider", "Octopus Energy", "accountNumber", "A-1234")).get("id").asText();
+
+        agent.call("add_todo", Map.of("title", "Pay the Octopus bill", "kind", "PAYMENT", "billId", energy,
+                "sourceEmailId", "1:def", "basis", "Octopus email, 2 Dec 2026"));
+        JsonNode reading = agent.call("add_meter_reading", Map.of("billId", energy, "readOn", "2026-12-01",
+                "electricityKwh", 10512, "supplierEstimate", true));
+
+        assertThat(agent.call("list_bills", Map.of()).at("/0/state/state").asText()).isEqualTo("PAYMENT_FAILED");
+        assertThat(reading.get("by").asText()).isEqualTo("Octopus Energy");
+        assertThat(reading.get("supplierEstimate").asBoolean()).isTrue();
+        assertThat(agent.call("list_meter_readings", Map.of("billId", energy)).findValuesAsText("id"))
+                .containsExactly(reading.get("id").asText());
     }
 }

@@ -1,15 +1,19 @@
 package com.harding.meals.service.area;
 
 import com.harding.meals.dto.area.AreaDtos.UpcomingDate;
+import com.harding.meals.entity.area.Bill;
 import com.harding.meals.entity.area.Block;
 import com.harding.meals.entity.area.Block.*;
 import com.harding.meals.entity.area.CustomArea;
 import com.harding.meals.entity.area.InsurancePolicy;
 import com.harding.meals.entity.area.CarFinance;
 import com.harding.meals.entity.area.DateSource;
+import com.harding.meals.entity.area.HouseItem;
 import com.harding.meals.entity.area.Vehicle;
 import com.harding.meals.entity.user.FamilyGroup;
+import com.harding.meals.repository.BillRepository;
 import com.harding.meals.repository.CustomAreaRepository;
+import com.harding.meals.repository.HouseItemRepository;
 import com.harding.meals.repository.InsurancePolicyRepository;
 import com.harding.meals.repository.VehicleRepository;
 import org.springframework.stereotype.Service;
@@ -21,7 +25,10 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-/** The dates that are coming up in every area: MOTs, renewals, and the dates in agent-made dashboards. */
+/**
+ * The dates that are coming up in every area: MOTs, renewals, house checks, bill contract ends and price changes,
+ * and the dates in agent-made dashboards.
+ */
 @Service
 public class UpcomingDatesService {
 
@@ -29,13 +36,18 @@ public class UpcomingDatesService {
 
     private final VehicleRepository vehicleRepository;
     private final InsurancePolicyRepository policyRepository;
+    private final HouseItemRepository houseItemRepository;
+    private final BillRepository billRepository;
     private final CustomAreaRepository areaRepository;
     private final Households households;
 
     public UpcomingDatesService(VehicleRepository vehicleRepository, InsurancePolicyRepository policyRepository,
+                                HouseItemRepository houseItemRepository, BillRepository billRepository,
                                 CustomAreaRepository areaRepository, Households households) {
         this.vehicleRepository = vehicleRepository;
         this.policyRepository = policyRepository;
+        this.houseItemRepository = houseItemRepository;
+        this.billRepository = billRepository;
         this.areaRepository = areaRepository;
         this.households = households;
     }
@@ -53,6 +65,8 @@ public class UpcomingDatesService {
                                 .filter(vehicle -> vehicle.getSoldOn() == null)
                                 .flatMap(this::vehicleDates),
                         policyRepository.findAllByHousehold(household).stream().map(this::renewal),
+                        houseItemRepository.findAllByHousehold(household).stream().map(UpcomingDatesService::houseItemDate),
+                        billRepository.findAllByHousehold(household).stream().flatMap(UpcomingDatesService::billDates),
                         areaRepository.findAllByHouseholdOrderByName(household).stream().flatMap(this::areaDates))
                 .flatMap(dates -> dates)
                 .filter(date -> date.date() != null && !date.date().isBefore(today) && !date.date().isAfter(last))
@@ -76,6 +90,24 @@ public class UpcomingDatesService {
     private UpcomingDate renewal(InsurancePolicy policy) {
         return new UpcomingDate(policy.getRenewalDate(), policy.getName() + " renewal", "insurance", "Insurance",
                 policy.getRenewalDateSource() == DateSource.ESTIMATED);
+    }
+
+    /** A CHECK is due, and an APPLIANCE's warranty ends. A CONTACT has no date. */
+    private static UpcomingDate houseItemDate(HouseItem item) {
+        String title = switch (item.getKind()) {
+            case CHECK -> item.getName();
+            case APPLIANCE -> item.getName() + " warranty ends";
+            case CONTACT -> null;
+        };
+        return new UpcomingDate(title == null ? null : item.getDueOn(), title, "house", "House",
+                item.getDueOnSource() == DateSource.ESTIMATED);
+    }
+
+    private static Stream<UpcomingDate> billDates(Bill bill) {
+        return Stream.of(
+                new UpcomingDate(bill.getContractEndsOn(), bill.getName() + " contract ends", "bills", "Bills",
+                        bill.getContractEndsOnSource() == DateSource.ESTIMATED),
+                new UpcomingDate(bill.getNewAmountFrom(), bill.getName() + " price changes", "bills", "Bills"));
     }
 
     private Stream<UpcomingDate> areaDates(CustomArea area) {

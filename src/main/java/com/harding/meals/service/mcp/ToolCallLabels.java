@@ -26,6 +26,12 @@ final class ToolCallLabels {
             case "update_area", "set_area_blocks" -> "Changed an area";
             case "save_vehicle" -> "Saved a vehicle";
             case "save_insurance_policy" -> "Saved an insurance policy";
+            case "get_house", "list_house_items" -> "Looked at your house";
+            case "save_house" -> "Saved your house";
+            case "save_house_item" -> "Saved a house item";
+            case "list_bills", "list_meter_readings" -> "Looked at your bills";
+            case "save_bill" -> "Saved a bill";
+            case "add_meter_reading" -> "Added a meter reading";
             case "list_todos" -> "Looked at your todos";
             case "add_todo" -> "Added a todo";
             case "close_todo" -> "Closed a todo";

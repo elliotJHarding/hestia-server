@@ -1,5 +1,7 @@
 package com.harding.meals.repository;
 
+import com.harding.meals.entity.area.Bill;
+import com.harding.meals.entity.area.HouseItem;
 import com.harding.meals.entity.area.InsurancePolicy;
 import com.harding.meals.entity.area.Todo;
 import com.harding.meals.entity.area.Vehicle;
@@ -23,7 +25,16 @@ public interface TodoRepository extends ListCrudRepository<Todo, UUID> {
             + "and t.kind = com.harding.meals.entity.area.TodoKind.PAYMENT and t.closedOn is null")
     Set<UUID> findUnpaidPolicyIds(FamilyGroup household);
 
+    /** The bills with an open PAYMENT todo: their payment failed, and nobody has paid yet. */
+    @Query("select distinct t.bill.id from Todo t where t.household = ?1 and t.bill is not null "
+            + "and t.kind = com.harding.meals.entity.area.TodoKind.PAYMENT and t.closedOn is null")
+    Set<UUID> findUnpaidBillIds(FamilyGroup household);
+
     void deleteAllByVehicle(Vehicle vehicle);
 
     void deleteAllByPolicy(InsurancePolicy policy);
+
+    void deleteAllByHouseItem(HouseItem houseItem);
+
+    void deleteAllByBill(Bill bill);
 }

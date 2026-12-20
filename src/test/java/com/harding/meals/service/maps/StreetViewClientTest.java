@@ -1,0 +1,21 @@
+package com.harding.meals.service.maps;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.harding.meals.properties.MapsProperties;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class StreetViewClientTest {
+
+    @Test
+    void withNoKeyStreetViewIsUnavailableAndGoogleIsNotCalled() {
+        StreetViewClient client = new StreetViewClient(new MapsProperties(), new ObjectMapper());
+
+        assertThatThrownBy(() -> client.panoramaAt("9 Example Close, Wokingham"))
+                .isInstanceOf(StreetViewUnavailableException.class)
+                .hasMessage("Street View is not set up on this server: hestia.maps.api-key (GOOGLE_MAPS_API_KEY) is not set.");
+        assertThatThrownBy(() -> client.photoAt("9 Example Close, Wokingham"))
+                .isInstanceOf(StreetViewUnavailableException.class);
+    }
+}

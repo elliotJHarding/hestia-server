@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * The checks on what members and the agent write to an area. Each check names the field in its message,
@@ -13,6 +14,8 @@ final class Fields {
 
     static final int TEXT_LENGTH = 200;
     static final int LONG_TEXT_LENGTH = 2_000;
+
+    private static final Pattern PHONE = Pattern.compile("\\+?[0-9][0-9 ()-]{5,30}");
 
     private Fields() {
     }
@@ -51,6 +54,22 @@ final class Fields {
     static BigDecimal notNegative(String field, BigDecimal value) {
         if (value != null && value.signum() < 0) {
             throw new IllegalArgumentException(field + " cannot be negative.");
+        }
+        return value;
+    }
+
+    static Integer between(String field, Integer value, int min, int max) {
+        if (value != null && (value < min || value > max)) {
+            throw new IllegalArgumentException("%s must be from %d to %d, not %d.".formatted(field, min, max, value));
+        }
+        return value;
+    }
+
+    /** Digits, spaces, +, - and brackets only. Why: the app makes a call from it. */
+    static String phone(String field, String phone) {
+        String value = optional(field, phone);
+        if (value != null && !PHONE.matcher(value).matches()) {
+            throw new IllegalArgumentException(field + " must be a phone number: digits, spaces, +, - and brackets.");
         }
         return value;
     }

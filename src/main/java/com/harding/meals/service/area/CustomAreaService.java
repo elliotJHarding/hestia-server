@@ -30,7 +30,7 @@ import static com.harding.meals.service.area.Fields.*;
 public class CustomAreaService {
 
     /** The built-in areas. School is not built yet, but keeps its key. */
-    public static final Set<String> FIRST_CLASS_KEYS = Set.of("calendar", "meals", "cars", "insurance", "school");
+    public static final Set<String> FIRST_CLASS_KEYS = Set.of("calendar", "meals", "cars", "insurance", "house", "bills", "school");
 
     static final int MAX_BLOCKS = 12;
     static final int MAX_ITEMS = 50;
