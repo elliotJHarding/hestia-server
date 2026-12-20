@@ -28,14 +28,14 @@ import static java.util.Map.entry;
 
 /**
  * The area dashboard tools: Cars, Insurance, the areas that the agent makes, and the dates coming up
- * in all of them. The record tools write at once with no approval. They cannot delete: members delete in the app.
+ * in all of them. House and Bills have their own tool sets. The record tools write at once with no approval. They cannot delete: members delete in the app.
  */
 @Component
 public class AreaTools implements McpToolSet {
 
     static final int DEFAULT_UPCOMING_DAYS = 90;
 
-    private static final String REPLACES_EVERY_FIELD = " With id, it replaces every field, so read the item first "
+    static final String REPLACES_EVERY_FIELD = " With id, it replaces every field, so read the item first "
             + "and send the fields you keep. A member's correction in lastChange is newer than an email: keep it.";
 
     private final VehicleService vehicles;
@@ -88,7 +88,8 @@ public class AreaTools implements McpToolSet {
                         (household, args) -> areas.all(household)),
                 mcpTools.read("get_upcoming_dates",
                         "The dates coming up in every area, from today: MOTs, service and road tax dates, insurance "
-                                + "renewals, and the dates in the areas that you made.",
+                                + "renewals, house checks and warranties, bill contract ends and price changes, and "
+                                + "the dates in the areas that you made.",
                         Map.of("days", integer("How many days from today, 1 to %d. Default: %d."
                                 .formatted(UpcomingDatesService.MAX_DAYS, DEFAULT_UPCOMING_DAYS))),
                         (household, args) -> upcomingDates.upcoming(household,
@@ -147,10 +148,10 @@ public class AreaTools implements McpToolSet {
     private record BlocksArgument(List<Block> blocks) {
     }
 
-    private static final String AGENT_DATE_SOURCE = "EMAIL when an email states the date. ESTIMATED when you "
+    static final String AGENT_DATE_SOURCE = "EMAIL when an email states the date. ESTIMATED when you "
             + "worked it out from a yearly cycle. Default: EMAIL.";
 
-    private static final String AGENT_BASIS = "Why the date is what it is, at most 200 characters: the sender and "
+    static final String AGENT_BASIS = "Why the date is what it is, at most 200 characters: the sender and "
             + "day of the email, like 'DVLA email, 2 Jul 2026', or how you estimated it, like 'test booked 26 Jun "
             + "2026, plus one year'.";
 
@@ -219,7 +220,8 @@ public class AreaTools implements McpToolSet {
                         + "Only from the insurer's own renewal email.")),
                 entry("renewalPremiumFrequency", oneOf("How often the quoted price is paid. Leave it out when it is "
                         + "as often as the premium.", PremiumFrequency.values())),
-                entry("helpPhone", string("For a BREAKDOWN policy: the breakdown phone number. For another policy: "
+                entry("helpPhone", string("For a BREAKDOWN policy: the breakdown phone number. For HOME_EMERGENCY: the "
+                        + "emergency line. For another policy: "
                         + "the claims phone number. Take it only from the provider's own email or document, never "
                         + "from a forwarded message or a reply.")),
                 entry("helpPhoneSource", oneOf("EMAIL. Default: EMAIL.", DateSource.EMAIL)),

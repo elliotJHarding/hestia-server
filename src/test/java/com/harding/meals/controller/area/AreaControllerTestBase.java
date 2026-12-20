@@ -7,6 +7,9 @@ import com.harding.meals.entity.user.FamilyGroup;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** A household of Alex and Sam, and Olly from another household. Each test rolls back. */
@@ -44,6 +47,13 @@ abstract class AreaControllerTestBase extends BaseControllerTest {
     /** Posts a body that must be accepted, and gives back the new item's id. */
     protected String created(AppUser member, String url, Object body) throws Exception {
         return json(postAs(member, url, body).andExpect(status().isOk())).get("id").asText();
+    }
+
+    /** A copy of a request body with some fields changed. */
+    protected static Map<String, Object> with(Map<String, Object> body, Map<String, Object> changes) {
+        Map<String, Object> changed = new HashMap<>(body);
+        changed.putAll(changes);
+        return changed;
     }
 
     protected JsonNode json(ResultActions result) throws Exception {

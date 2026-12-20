@@ -1,7 +1,7 @@
 {
   "id": "hestia",
   "name": "Hestia",
-  "description": "Connects the household agent to Hestia: puts Hestia's core guide in each prompt, and sends the car pictures that the agent draws.",
+  "description": "Connects the household agent to Hestia: puts Hestia's core guide in each prompt, gets the Street View photo of the house, and sends the car and house pictures that the agent draws.",
   "activation": {
     "onStartup": true
   },
@@ -11,9 +11,10 @@
     "properties": {}
   },
   "contracts": {
-    "tools": ["hestia_attach_picture"]
+    "tools": ["hestia_attach_picture", "hestia_street_view"]
   },
   "toolMetadata": {
-    "hestia_attach_picture": {}
+    "hestia_attach_picture": {},
+    "hestia_street_view": {}
   }
 }

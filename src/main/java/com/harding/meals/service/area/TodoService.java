@@ -6,6 +6,9 @@ import com.harding.meals.dto.area.AreaDtos.StatusView;
 import com.harding.meals.dto.area.AreaDtos.StatusView.State;
 import com.harding.meals.dto.area.AreaDtos.TodoInput;
 import com.harding.meals.dto.area.AreaDtos.TodoView;
+import com.harding.meals.entity.area.Bill;
+import com.harding.meals.entity.area.HouseItem;
+import com.harding.meals.entity.area.HouseItemKind;
 import com.harding.meals.entity.area.InsurancePolicy;
 import com.harding.meals.entity.area.PolicyStatus;
 import com.harding.meals.entity.area.Todo;
@@ -13,6 +16,8 @@ import com.harding.meals.entity.area.TodoKind;
 import com.harding.meals.entity.area.TodoOrigin;
 import com.harding.meals.entity.area.Vehicle;
 import com.harding.meals.entity.user.FamilyGroup;
+import com.harding.meals.repository.BillRepository;
+import com.harding.meals.repository.HouseItemRepository;
 import com.harding.meals.repository.InsurancePolicyRepository;
 import com.harding.meals.repository.TodoRepository;
 import com.harding.meals.repository.VehicleRepository;
@@ -29,11 +34,14 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.harding.meals.service.area.Fields.notNegative;
 import static com.harding.meals.service.area.Fields.optional;
@@ -52,6 +60,9 @@ public class TodoService {
     /** A closed todo shows in the list for this many days, so a member can open it again. */
     static final int CLOSED_SHOWN_DAYS = 30;
 
+    /** A todo title is one short line. */
+    static final int TITLE_LENGTH = 60;
+
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK);
     private static final Set<State> NEEDS_ACTION = EnumSet.of(State.DUE_SOON, State.OVERDUE);
     private static final Comparator<Todo> BY_DUE = Comparator
@@ -61,13 +72,18 @@ public class TodoService {
     private final TodoRepository todoRepository;
     private final VehicleRepository vehicleRepository;
     private final InsurancePolicyRepository policyRepository;
+    private final HouseItemRepository houseItemRepository;
+    private final BillRepository billRepository;
     private final Households households;
 
     public TodoService(TodoRepository todoRepository, VehicleRepository vehicleRepository,
-                       InsurancePolicyRepository policyRepository, Households households) {
+                       InsurancePolicyRepository policyRepository, HouseItemRepository houseItemRepository,
+                       BillRepository billRepository, Households households) {
         this.todoRepository = todoRepository;
         this.vehicleRepository = vehicleRepository;
         this.policyRepository = policyRepository;
+        this.houseItemRepository = houseItemRepository;
+        this.billRepository = billRepository;
         this.households = households;
     }
 
@@ -81,7 +97,7 @@ public class TodoService {
         applyRules(household, today);
         LocalDate shownFrom = today.minusDays(CLOSED_SHOWN_DAYS);
         List<Todo> todos = todoRepository.findAllByHousehold(household);
-        return java.util.stream.Stream.concat(
+        return Stream.concat(
                         todos.stream().filter(Todo::isOpen).sorted(BY_DUE),
                         todos.stream().filter(todo -> !todo.isOpen() && !todo.getClosedOn().isBefore(shownFrom))
                                 .sorted(Comparator.comparing(Todo::getClosedOn).reversed()))
@@ -110,14 +126,14 @@ public class TodoService {
 
     /**
      * The agent adds a todo. When the same email already made a todo of this kind, or when an open todo has the
-     * same title and the same car or policy, nothing changes and that todo comes back.
+     * same title and the same link, nothing changes and that todo comes back.
      */
     @Transactional
     public TodoView addFromAgent(UUID householdId, AgentTodoInput input) {
         FamilyGroup household = households.get(householdId);
         AgentTodoInput given = required("todo", input);
         TodoInput what = new TodoInput(given.title(), given.notes(), given.kind(), given.dueOn(), given.amount(),
-                given.vehicleId(), given.policyId());
+                given.vehicleId(), given.policyId(), given.houseItemId(), given.billId());
         String sourceKey = given.sourceEmailId() == null ? null
                 : "email:%s:%s".formatted(required("sourceEmailId", given.sourceEmailId().strip()), kindOf(what));
         List<Todo> todos = todoRepository.findAllByHousehold(household);
@@ -193,7 +209,7 @@ public class TodoService {
     /**
      * Adds a todo for each date that is near or past, and closes the rule todos whose need is gone. A todo's key
      * holds its date, so a new date makes a new todo. A todo that a member closed stays closed. Its title is
-     * short, like "Book an MOT": the app shows the car or the policy that it links to.
+     * short, like "Book an MOT": the app shows the item that it links to.
      */
     void applyRules(FamilyGroup household, LocalDate today) {
         List<RuleTodo> needed = ruleTodos(household, today);
@@ -219,19 +235,19 @@ public class TodoService {
             StatusView mot = Statuses.mot(car, today);
             if (NEEDS_ACTION.contains(mot.state())) {
                 needed.add(new RuleTodo("MOT:%s:%s".formatted(car.getId(), mot.date()), TodoKind.MOT,
-                        "Book an MOT", mot.date(), car, null,
+                        "Book an MOT", mot.date(), todo -> todo.setVehicle(car),
                         "The MOT runs out on " + DAY.format(mot.date())));
             }
             StatusView tax = Statuses.roadTax(car, today);
             if (NEEDS_ACTION.contains(tax.state()) && !Boolean.TRUE.equals(car.getRoadTaxDirectDebit())) {
                 needed.add(new RuleTodo("ROAD_TAX:%s:%s".formatted(car.getId(), tax.date()), TodoKind.ROAD_TAX,
-                        "Tax the car", tax.date(), car, null,
+                        "Tax the car", tax.date(), todo -> todo.setVehicle(car),
                         "The road tax runs out on " + DAY.format(tax.date()) + ", and it is not on Direct Debit"));
             }
             StatusView service = Statuses.service(car, today);
             if (NEEDS_ACTION.contains(service.state())) {
                 needed.add(new RuleTodo("SERVICE:%s:%s:%s".formatted(car.getId(), car.getServiceDue(), car.getServiceDueKm()),
-                        TodoKind.SERVICE, "Book a service", service.date(), car, null,
+                        TodoKind.SERVICE, "Book a service", service.date(), todo -> todo.setVehicle(car),
                         serviceBasis(car)));
             }
         }
@@ -243,15 +259,69 @@ public class TodoService {
             StatusView renewal = Statuses.ofDate(policy.getRenewalDate(), today);
             if (renewal.state() == State.DUE_SOON) {
                 needed.add(new RuleTodo("RENEWAL:%s:%s".formatted(policy.getId(), renewal.date()), TodoKind.RENEWAL,
-                        "Compare renewal prices", renewal.date(), null, policy,
+                        "Compare renewal prices", renewal.date(), todo -> todo.setPolicy(policy),
                         "It renews on " + DAY.format(renewal.date())));
             } else if (renewal.state() == State.OVERDUE) {
                 needed.add(new RuleTodo("RAN_OUT:%s:%s".formatted(policy.getId(), renewal.date()), TodoKind.RENEWAL,
-                        "Check that it renewed", renewal.date(), null, policy,
+                        "Check that it renewed", renewal.date(), todo -> todo.setPolicy(policy),
                         "It was due to renew on " + DAY.format(renewal.date()) + ", and no new date is known"));
             }
         }
+        for (HouseItem item : houseItemRepository.findAllByHousehold(household)) {
+            houseItemTodo(item, today).ifPresent(needed::add);
+        }
+        for (Bill bill : billRepository.findAllByHousehold(household)) {
+            StatusView contractEnd = Statuses.ofBill(bill, false, today);
+            if (NEEDS_ACTION.contains(contractEnd.state())) {
+                needed.add(new RuleTodo("CONTRACT_END:%s:%s".formatted(bill.getId(), contractEnd.date()),
+                        TodoKind.RENEWAL, renewalTitle(bill), contractEnd.date(), todo -> todo.setBill(bill),
+                        "The contract ends on " + DAY.format(contractEnd.date())));
+            }
+        }
         return needed;
+    }
+
+    /** A check that is near or past, or a warranty that ends soon. A warranty that ended needs nothing. */
+    private static Optional<RuleTodo> houseItemTodo(HouseItem item, LocalDate today) {
+        StatusView due = Statuses.ofHouseItem(item, today);
+        Consumer<Todo> link = todo -> todo.setHouseItem(item);
+        if (item.getKind() == HouseItemKind.CHECK && NEEDS_ACTION.contains(due.state())) {
+            return Optional.of(new RuleTodo("CHECK:%s:%s".formatted(item.getId(), due.date()), TodoKind.SERVICE,
+                    titleAbout("Book the %s", item.getName()), due.date(), link,
+                    "It is due on " + DAY.format(due.date())));
+        }
+        if (item.getKind() == HouseItemKind.APPLIANCE && due.state() == State.DUE_SOON) {
+            return Optional.of(new RuleTodo("WARRANTY:%s:%s".formatted(item.getId(), due.date()), TodoKind.WARRANTY,
+                    titleAbout("Check the %s before its warranty ends", item.getName()), due.date(), link,
+                    "The warranty ends on " + DAY.format(due.date())));
+        }
+        return Optional.empty();
+    }
+
+    private static String renewalTitle(Bill bill) {
+        return switch (bill.getKind()) {
+            case MORTGAGE -> "Find a new mortgage deal";
+            case RENT -> "Check the tenancy renewal";
+            case ENERGY -> "Compare energy deals";
+            case BROADBAND -> "Compare broadband deals";
+            case MOBILE -> "Compare mobile deals";
+            default -> titleAbout("Compare deals for %s", bill.getName());
+        };
+    }
+
+    /**
+     * A title about an item that a member named, at most TITLE_LENGTH characters: a long name is cut short.
+     * The name starts in lower case, as in "Book the boiler service", unless it starts with an acronym.
+     */
+    static String titleAbout(String template, String name) {
+        String inLine = name.length() > 1 && Character.isUpperCase(name.charAt(1))
+                ? name : name.substring(0, 1).toLowerCase(Locale.UK) + name.substring(1);
+        String title = template.formatted(inLine);
+        if (title.length() <= TITLE_LENGTH) {
+            return title;
+        }
+        int room = TITLE_LENGTH - (title.length() - inLine.length()) - 1;
+        return template.formatted(inLine.substring(0, Math.max(room, 1)).strip() + "…");
     }
 
     private static String serviceBasis(Vehicle car) {
@@ -265,9 +335,12 @@ public class TodoService {
         return "The service is due " + String.join(" or ", due);
     }
 
-    /** A todo that a rule makes. need names the rule, the item and the date, like "MOT:<car id>:2027-06-27". */
-    private record RuleTodo(String need, TodoKind kind, String title, LocalDate dueOn, Vehicle vehicle,
-                            InsurancePolicy policy, String basis) {
+    /**
+     * A todo that a rule makes. need names the rule, the item and the date, like "MOT:<car id>:2027-06-27".
+     * link sets the item that the todo is about.
+     */
+    private record RuleTodo(String need, TodoKind kind, String title, LocalDate dueOn, Consumer<Todo> link,
+                            String basis) {
 
         String key() {
             return "rule:" + need;
@@ -278,8 +351,7 @@ public class TodoService {
             todo.setTitle(title);
             todo.setKind(kind);
             todo.setDueOn(dueOn);
-            todo.setVehicle(vehicle);
-            todo.setPolicy(policy);
+            link.accept(todo);
             todo.setSourceKey(key());
             todo.setBasis(basis);
             todo.setLastChange(Actor.AGENT.changeNow());
@@ -293,10 +365,19 @@ public class TodoService {
         todo.setKind(kindOf(input));
         todo.setDueOn(input.dueOn());
         todo.setAmount(notNegative("amount", input.amount()));
+        long links = Stream.of(input.vehicleId(), input.policyId(), input.houseItemId(), input.billId())
+                .filter(Objects::nonNull).count();
+        if (links > 1) {
+            throw new IllegalArgumentException("A todo can name one of vehicleId, policyId, houseItemId and billId.");
+        }
         todo.setVehicle(input.vehicleId() == null ? null : vehicleRepository.findByIdAndHousehold(input.vehicleId(), household)
                 .orElseThrow(() -> new ItemNotFoundException("The household has no vehicle " + input.vehicleId() + ".")));
         todo.setPolicy(input.policyId() == null ? null : policyRepository.findByIdAndHousehold(input.policyId(), household)
                 .orElseThrow(() -> new ItemNotFoundException("The household has no insurance policy " + input.policyId() + ".")));
+        todo.setHouseItem(input.houseItemId() == null ? null : houseItemRepository.findByIdAndHousehold(input.houseItemId(), household)
+                .orElseThrow(() -> new ItemNotFoundException("The household has no house item " + input.houseItemId() + ".")));
+        todo.setBill(input.billId() == null ? null : billRepository.findByIdAndHousehold(input.billId(), household)
+                .orElseThrow(() -> new ItemNotFoundException("The household has no bill " + input.billId() + ".")));
     }
 
     private static TodoKind kindOf(TodoInput input) {
@@ -305,12 +386,10 @@ public class TodoService {
 
     private static boolean sameTodo(Todo todo, TodoInput input) {
         return todo.getTitle().strip().equalsIgnoreCase(input.title() == null ? "" : input.title().strip())
-                && idOf(todo.getVehicle() == null ? null : todo.getVehicle().getId()).equals(idOf(input.vehicleId()))
-                && idOf(todo.getPolicy() == null ? null : todo.getPolicy().getId()).equals(idOf(input.policyId()));
-    }
-
-    private static String idOf(UUID id) {
-        return id == null ? "" : id.toString();
+                && Objects.equals(todo.getVehicle() == null ? null : todo.getVehicle().getId(), input.vehicleId())
+                && Objects.equals(todo.getPolicy() == null ? null : todo.getPolicy().getId(), input.policyId())
+                && Objects.equals(todo.getHouseItem() == null ? null : todo.getHouseItem().getId(), input.houseItemId())
+                && Objects.equals(todo.getBill() == null ? null : todo.getBill().getId(), input.billId());
     }
 
     private Todo find(FamilyGroup household, UUID id) {
@@ -321,7 +400,9 @@ public class TodoService {
     private static TodoView view(Todo todo) {
         return new TodoView(todo.getId(), todo.getTitle(), todo.getNotes(), todo.getKind(), todo.getDueOn(),
                 todo.getAmount(), todo.getVehicle() == null ? null : todo.getVehicle().getId(),
-                todo.getPolicy() == null ? null : todo.getPolicy().getId(), todo.getOrigin(), todo.getBasis(),
+                todo.getPolicy() == null ? null : todo.getPolicy().getId(),
+                todo.getHouseItem() == null ? null : todo.getHouseItem().getId(),
+                todo.getBill() == null ? null : todo.getBill().getId(), todo.getOrigin(), todo.getBasis(),
                 todo.getCreatedOn(), todo.getClosedOn(), todo.getClosedBecause(), todo.getClosedBy(),
                 todo.getLastChange() == null ? null : Source.of(todo.getLastChange()));
     }

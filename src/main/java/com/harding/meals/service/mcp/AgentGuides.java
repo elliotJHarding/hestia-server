@@ -19,7 +19,8 @@ import java.util.Map;
 public class AgentGuides {
 
     public static final String CORE = "core";
-    public static final List<String> TOPICS = List.of("cars", "insurance", "car-picture", "discovery");
+    public static final List<String> TOPICS = List.of("cars", "insurance", "house", "bills", "car-picture",
+            "house-picture", "discovery");
 
     private final Map<String, String> texts = new LinkedHashMap<>();
 

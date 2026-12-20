@@ -12,7 +12,6 @@ import com.harding.meals.dto.area.AreaDtos.VehicleView;
 import java.time.LocalDate;
 import java.util.UUID;
 
-import java.util.HashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,7 +32,7 @@ class VehicleControllerIntegrationTest extends AreaControllerTestBase {
     void aMemberAddsAndChangesACarThatTheWholeHouseholdSees() throws Exception {
         String golf = created(alex, "/vehicles", GOLF);
 
-        putAs(sam, "/vehicles/" + golf, with(GOLF, "mileageKm", 29000))
+        putAs(sam, "/vehicles/" + golf, with(GOLF, Map.of("mileageKm", 29000)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mileageKm").value(29000))
                 .andExpect(jsonPath("$.lastChange.by").value("member"))
@@ -135,17 +134,11 @@ class VehicleControllerIntegrationTest extends AreaControllerTestBase {
 
     @Test
     void aBrokenRuleIsABadRequestThatNamesTheField() throws Exception {
-        postAs(alex, "/vehicles", with(GOLF, "registration", "X".repeat(201)))
+        postAs(alex, "/vehicles", with(GOLF, Map.of("registration", "X".repeat(201))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("registration has 201 characters. The limit is 200."));
-        postAs(alex, "/vehicles", with(GOLF, "name", " "))
+        postAs(alex, "/vehicles", with(GOLF, Map.of("name", " ")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail", containsString("name is required")));
-    }
-
-    private static Map<String, Object> with(Map<String, Object> body, String field, Object value) {
-        Map<String, Object> changed = new HashMap<>(body);
-        changed.put(field, value);
-        return changed;
     }
 }

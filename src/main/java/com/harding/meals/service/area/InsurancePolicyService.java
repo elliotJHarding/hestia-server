@@ -14,7 +14,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.regex.Pattern;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -152,7 +151,7 @@ public class InsurancePolicyService {
         policy.setPremiumFrequency(input.premiumFrequency());
         policy.setRenewalPremium(notNegative("renewalPremium", input.renewalPremium()));
         policy.setRenewalPremiumFrequency(input.renewalPremium() == null ? null : input.renewalPremiumFrequency());
-        String helpPhone = phoneOf(input.helpPhone());
+        String helpPhone = phone("helpPhone", input.helpPhone());
         policy.setHelpPhoneBasis(DateSources.basisAfter("helpPhone", policy.getHelpPhone(), policy.getHelpPhoneBasis(),
                 helpPhone, input.helpPhoneBasis(), actor));
         policy.setHelpPhoneSource(DateSources.after("helpPhone", policy.getHelpPhone(), policy.getHelpPhoneSource(),
@@ -165,17 +164,6 @@ public class InsurancePolicyService {
         policy.setBreakdownCover(cover == null || cover.equals(new BreakdownCover(null, null, null, null)) ? null : cover);
         policy.setNotes(optionalLong("notes", input.notes()));
     }
-
-    /** Digits, spaces, +, - and brackets only. Why: the app makes a call from it. */
-    private static String phoneOf(String phone) {
-        String value = optional("helpPhone", phone);
-        if (value != null && !PHONE.matcher(value).matches()) {
-            throw new IllegalArgumentException("helpPhone must be a phone number: digits, spaces, +, - and brackets.");
-        }
-        return value;
-    }
-
-    private static final Pattern PHONE = Pattern.compile("\\+?[0-9][0-9 ()-]{5,30}");
 
     private static PolicyView view(InsurancePolicy policy, Set<UUID> unpaid, LocalDate today) {
         return new PolicyView(policy.getId(), policy.getKind(), policy.getName(), policy.getProvider(),

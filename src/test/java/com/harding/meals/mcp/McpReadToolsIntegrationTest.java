@@ -106,6 +106,8 @@ class McpReadToolsIntegrationTest extends BaseControllerTest {
                 "get_week", "list_meals", "get_purchase_history", "get_calendar_events",
                 "list_vehicles", "list_insurance_policies", "list_areas", "get_upcoming_dates", "guide",
                 "save_vehicle", "save_insurance_policy", "create_area", "update_area", "set_area_blocks",
+                "get_house", "list_house_items", "save_house", "save_house_item",
+                "list_bills", "list_meter_readings", "save_bill", "add_meter_reading",
                 "list_todos", "add_todo", "close_todo", "search_mail", "read_mail");
     }
 
