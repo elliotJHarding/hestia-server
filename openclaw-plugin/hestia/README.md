@@ -1,6 +1,6 @@
 # Hestia plugin for OpenClaw
 
-The adapter between the household agent (OpenClaw) and Hestia (meals_server). Hestia owns the data, the tools and
+The adapter between the household agent (OpenClaw) and Hestia (hestia-server). Hestia owns the data, the tools and
 the guidance. OpenClaw owns the capabilities, such as `image_generate`. This plugin does only what MCP cannot do:
 
 - `before_prompt_build`: puts Hestia's core guide (`GET /api/agent/guides/core`) in each prompt. It keeps a copy

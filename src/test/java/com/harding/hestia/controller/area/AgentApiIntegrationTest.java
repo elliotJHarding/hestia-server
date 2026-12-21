@@ -1,0 +1,226 @@
+package com.harding.hestia.controller.area;
+
+import com.harding.hestia.entity.agent.AgentTokenClass;
+import com.harding.hestia.entity.chat.ChatTask;
+import com.harding.hestia.service.chat.ChatService;
+import com.harding.hestia.service.agent.AgentTokenService;
+import com.harding.hestia.service.maps.StreetViewClient;
+import com.harding.hestia.service.maps.StreetViewClient.Panorama;
+import com.harding.hestia.service.maps.StreetViewUnavailableException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.ResultActions;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/**
+ * The OpenClaw plugin's side of Hestia: guides for the prompt, the Street View photo of the house, and the car and
+ * house pictures that the agent draws.
+ */
+class AgentApiIntegrationTest extends AreaControllerTestBase {
+
+    @Autowired
+    private AgentTokenService agentTokens;
+
+    /** The tests roll back, so the agent is never called: they check the task that Hestia starts. */
+    @MockitoSpyBean
+    private ChatService chatService;
+
+    /** No test calls Google. */
+    @MockitoBean
+    private StreetViewClient streetView;
+
+    private String mainToken;
+
+    @BeforeEach
+    void setUp() {
+        mainToken = agentTokens.issue(alex, AgentTokenClass.MAIN).secret();
+    }
+
+    @Test
+    void theMainTokenReadsTheCoreGuideAndNoOtherTokenDoes() throws Exception {
+        agentGet("/agent/guides/core")
+                .andExpect(status().isOk())
+                .andExpect(content().string(startsWith("# Hestia")));
+        String readerToken = agentTokens.issue(alex, AgentTokenClass.READER).secret();
+        mockMvc.perform(get("/agent/guides/core").header(HttpHeaders.AUTHORIZATION, "Bearer " + readerToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/agent/guides/core")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void theAgentsPictureIsScaledKeepsItsClearBackgroundAndShowsOnTheCar() throws Exception {
+        String golf = created(alex, "/vehicles", Map.of("name", "VW Golf"));
+
+        attach(golf, png(1983, 793)).andExpect(status().isNoContent());
+
+        String madeAt = json(getAs(sam, "/vehicles")).at("/0/pictureMadeAt").asText();
+        assertThat(madeAt).isNotBlank();
+        byte[] served = getAs(sam, "/vehicles/" + golf + "/picture")
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG))
+                .andReturn().getResponse().getContentAsByteArray();
+        BufferedImage picture = ImageIO.read(new ByteArrayInputStream(served));
+        assertThat(picture.getWidth()).isEqualTo(640);
+        assertThat(picture.getHeight()).isEqualTo(256);
+        assertThat(picture.getColorModel().hasAlpha()).isTrue();
+    }
+
+    @Test
+    void anUploadThatIsNotAPictureOrNotTheHouseholdsCarIsRefused() throws Exception {
+        String golf = created(alex, "/vehicles", Map.of("name", "VW Golf"));
+        String ollysCar = created(olly, "/vehicles", Map.of("name", "Fiesta"));
+
+        attach(golf, "not a picture".getBytes()).andExpect(status().isBadRequest());
+        attach(ollysCar, png(100, 40)).andExpect(status().isNotFound());
+        getAs(olly, "/vehicles/" + ollysCar + "/picture").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void addingACarWithAColourAsksTheAgentToDrawIt() throws Exception {
+        String golf = created(alex, "/vehicles", Map.of("name", "VW Golf", "year", 2019, "colour", "Blue"));
+
+        verify(chatService).startTask(argThat(member -> member.getId().equals(alex.getId())), eq(ChatTask.CAR_PICTURE),
+                eq("Draw a picture of my VW Golf."), argThat(brief -> brief.contains("draw the car with id " + golf)
+                        && brief.contains("Read hestia__guide topic car-picture first")), any());
+    }
+
+    @Test
+    void aCarIsSavedWhenHestiaCannotAskForItsDrawing() throws Exception {
+        doThrow(new IllegalStateException("no agent")).when(chatService).startTask(any(), any(), any(), any(), any());
+
+        created(alex, "/vehicles", Map.of("name", "VW Golf", "colour", "Blue"));
+
+        getAs(alex, "/vehicles").andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void hestiaDrawsACarOnlyWhenItKnowsTheColour() throws Exception {
+        String golf = created(alex, "/vehicles", Map.of("name", "VW Golf"));
+
+        postAs(alex, "/vehicles/" + golf + "/picture/draw", Map.of())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Add the car's colour first: Hestia draws the car in its colour."));
+        verify(chatService, never()).startTask(any(), any(), any(), any(), any());
+    }
+
+    // --- the house
+
+    private static final Map<String, Object> HOME = Map.of("address", "9 Example Close, Wokingham", "postcode", "RG40 1AA");
+    private static final byte[] PHOTO = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
+
+    @Test
+    void theAgentGetsTheStreetViewPhotoOfTheAddressAndTheDrawingNamesIt() throws Exception {
+        putAs(alex, "/house", HOME);
+        when(streetView.panoramaAt("9 Example Close, Wokingham, RG40 1AA"))
+                .thenReturn(Optional.of(new Panorama("pano-1", "2025-07")));
+        when(streetView.photoAt("9 Example Close, Wokingham, RG40 1AA")).thenReturn(PHOTO);
+
+        agentGet("/agent/house/street-view")
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_JPEG))
+                .andExpect(content().bytes(PHOTO));
+        agentPut("/agent/house/picture", png(800, 600)).andExpect(status().isNoContent());
+
+        getAs(sam, "/house")
+                .andExpect(jsonPath("$.pictureSource").value("Google Street View, Jul 2025"))
+                .andExpect(jsonPath("$.pictureMadeAt").isNotEmpty());
+        BufferedImage picture = ImageIO.read(new ByteArrayInputStream(getAs(sam, "/house/picture")
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray()));
+        assertThat(picture.getWidth()).isEqualTo(640);
+    }
+
+    @Test
+    void thereIsNoStreetViewPhotoWithNoAddressOrWhenGoogleHasNone() throws Exception {
+        agentGet("/agent/house/street-view")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("The house has no address. Ask a member for it."));
+        putAs(alex, "/house", HOME);
+        when(streetView.panoramaAt(any())).thenReturn(Optional.empty());
+
+        agentGet("/agent/house/street-view")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Google has no Street View photo of the house."));
+        verify(streetView, never()).photoAt(any());
+    }
+
+    @Test
+    void streetViewThatHestiaCannotReachIsUnavailableAndTheHouseStillWorks() throws Exception {
+        putAs(alex, "/house", HOME);
+        when(streetView.panoramaAt(any())).thenThrow(new StreetViewUnavailableException("Street View is not set up."));
+
+        agentGet("/agent/house/street-view")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail").value("Street View is not set up."));
+        getAs(alex, "/house").andExpect(jsonPath("$.address").value("9 Example Close, Wokingham"));
+    }
+
+    @Test
+    void aPictureNeedsAHouseAndTheHouseHasNoPictureUntilOneComes() throws Exception {
+        agentPut("/agent/house/picture", png(100, 40)).andExpect(status().isNotFound());
+        putAs(alex, "/house", HOME);
+
+        getAs(alex, "/house/picture").andExpect(status().isNotFound());
+        getAs(alex, "/house").andExpect(jsonPath("$.pictureSource").doesNotExist());
+    }
+
+    @Test
+    void savingANewOrChangedAddressAsksTheAgentToDrawTheHouse() throws Exception {
+        putAs(alex, "/house", HOME);
+        putAs(sam, "/house", with(HOME, Map.of("stopcock", "Under the sink")));
+        putAs(sam, "/house", with(HOME, Map.of("postcode", "RG40 1AB")));
+
+        verify(chatService, times(2)).startTask(any(), eq(ChatTask.HOUSE_PICTURE), eq("Draw a picture of our house."),
+                argThat(brief -> brief.contains("Read hestia__guide topic house-picture first")), any());
+    }
+
+    @Test
+    void hestiaDrawsTheHouseOnlyWhenItKnowsTheAddress() throws Exception {
+        putAs(alex, "/house", Map.of("councilTaxBand", "E"));
+
+        postAs(alex, "/house/picture/draw", Map.of())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Add the address first: Hestia draws the house from its Street View photo."));
+        verify(chatService, never()).startTask(any(), any(), any(), any(), any());
+    }
+
+    private ResultActions attach(String vehicleId, byte[] picture) throws Exception {
+        return agentPut("/agent/vehicles/" + vehicleId + "/picture", picture);
+    }
+
+    private ResultActions agentGet(String url) throws Exception {
+        return mockMvc.perform(get(url).header(HttpHeaders.AUTHORIZATION, "Bearer " + mainToken));
+    }
+
+    private ResultActions agentPut(String url, byte[] picture) throws Exception {
+        return mockMvc.perform(put(url)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + mainToken)
+                .contentType(MediaType.IMAGE_PNG)
+                .content(picture));
+    }
+
+    private static byte[] png(int width, int height) throws Exception {
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB), "png", png);
+        return png.toByteArray();
+    }
+}

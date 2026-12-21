@@ -1,4 +1,4 @@
-// The Hestia plugin for OpenClaw: an adapter only. Hestia (meals_server) owns the data, the tools and the guidance;
+// The Hestia plugin for OpenClaw: an adapter only. Hestia (hestia-server) owns the data, the tools and the guidance;
 // OpenClaw owns the capabilities, such as image_generate. The plugin does the things that MCP cannot do:
 //   1. It puts Hestia's core guide in each agent prompt (before_prompt_build).
 //   2. It sends a picture file that the agent made to Hestia (hestia_attach_picture). MCP carries only JSON
