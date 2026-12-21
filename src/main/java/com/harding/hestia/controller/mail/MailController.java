@@ -4,14 +4,19 @@ import com.harding.hestia.controller.ClientTypes;
 import com.harding.hestia.entity.mail.MailAccess;
 import com.harding.hestia.entity.mail.MailAccessKind;
 import com.harding.hestia.entity.mail.MailConnection;
+import com.harding.hestia.entity.mail.MailTriage;
+import com.harding.hestia.entity.mail.MailWatch;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.service.mail.MailConnectionService;
+import com.harding.hestia.service.mail.MailTriageService;
+import com.harding.hestia.service.mail.MailWatchService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -41,10 +46,34 @@ public class MailController {
         }
     }
 
-    private final MailConnectionService mailConnectionService;
+    /** accessLost: Google ended the grant, and the member must connect the inbox again. */
+    public record MailWatchDto(boolean on, boolean accessLost, Instant checkedAt) {
+        static MailWatchDto of(MailWatch watch) {
+            return new MailWatchDto(watch.isEnabled(), watch.isEnabled() && watch.isAccessLost(), watch.getCheckedAt());
+        }
 
-    public MailController(MailConnectionService mailConnectionService) {
+        static final MailWatchDto OFF = new MailWatchDto(false, false, null);
+    }
+
+    public record SetMailWatchRequest(boolean on) {
+    }
+
+    /** One batch of new mail that Hestia went through. summary is the agent's, and null until it finishes. */
+    public record MailTriageDto(Instant at, int mailCount, MailTriage.Status status, String summary) {
+        static MailTriageDto of(MailTriage triage) {
+            return new MailTriageDto(triage.getStartedAt(), triage.getMailCount(), triage.getStatus(), triage.getSummary());
+        }
+    }
+
+    private final MailConnectionService mailConnectionService;
+    private final MailWatchService mailWatchService;
+    private final MailTriageService mailTriageService;
+
+    public MailController(MailConnectionService mailConnectionService, MailWatchService mailWatchService,
+                          MailTriageService mailTriageService) {
         this.mailConnectionService = mailConnectionService;
+        this.mailWatchService = mailWatchService;
+        this.mailTriageService = mailTriageService;
     }
 
     @GetMapping("/connection")
@@ -66,6 +95,24 @@ public class MailController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void disconnect(@AuthenticationPrincipal AppUser member) throws IOException {
         mailConnectionService.disconnect(member);
+    }
+
+    @GetMapping("/watch")
+    public MailWatchDto watch(@AuthenticationPrincipal AppUser member) {
+        return mailWatchService.watchOf(member).map(MailWatchDto::of).orElse(MailWatchDto.OFF);
+    }
+
+    /** Hestia watches only the inbox of a member who turned this on. */
+    @PutMapping("/watch")
+    public MailWatchDto setWatch(@RequestBody SetMailWatchRequest body, @AuthenticationPrincipal AppUser member) throws IOException {
+        return body.on()
+                ? MailWatchDto.of(mailWatchService.turnOn(member))
+                : mailWatchService.turnOff(member).map(MailWatchDto::of).orElse(MailWatchDto.OFF);
+    }
+
+    @GetMapping("/triages")
+    public List<MailTriageDto> triages(@AuthenticationPrincipal AppUser member) {
+        return mailTriageService.triagesOf(member).stream().map(MailTriageDto::of).toList();
     }
 
     @GetMapping("/access")

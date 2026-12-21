@@ -20,12 +20,12 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The household agent in a test: a real MCP client over HTTP, as OpenClaw calls the tools. */
-final class McpTestClient implements AutoCloseable {
+public final class McpTestClient implements AutoCloseable {
 
     private final McpSyncClient client;
     private final ObjectMapper objectMapper;
 
-    McpTestClient(String baseUrl, String mcpPath, String token, ObjectMapper objectMapper) {
+    public McpTestClient(String baseUrl, String mcpPath, String token, ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
         this.client = McpClient.sync(HttpClientStreamableHttpTransport.builder(baseUrl)
                         .endpoint(mcpPath)
@@ -50,7 +50,7 @@ final class McpTestClient implements AutoCloseable {
         }
     }
 
-    CallToolResult callTool(String tool, Map<String, Object> arguments) {
+    public CallToolResult callTool(String tool, Map<String, Object> arguments) {
         return client.callTool(new CallToolRequest(tool, arguments));
     }
 
@@ -66,7 +66,7 @@ final class McpTestClient implements AutoCloseable {
         return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 
-    static String textOf(CallToolResult result) {
+    public static String textOf(CallToolResult result) {
         return ((TextContent) result.content().get(0)).text();
     }
 

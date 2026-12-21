@@ -20,7 +20,7 @@ public class AgentGuides {
 
     public static final String CORE = "core";
     public static final List<String> TOPICS = List.of("cars", "insurance", "house", "bills", "car-picture",
-            "house-picture", "discovery");
+            "house-picture", "discovery", "mail-triage");
 
     private final Map<String, String> texts = new LinkedHashMap<>();
 

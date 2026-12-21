@@ -24,13 +24,16 @@ public class MailConnectionService {
     private final MailProvider mailProvider;
     private final MailConnectionRepository connectionRepository;
     private final MailAccessRepository accessRepository;
+    private final MailWatchService mailWatch;
 
     public MailConnectionService(GoogleAuthService googleAuthService, MailProvider mailProvider,
-                                 MailConnectionRepository connectionRepository, MailAccessRepository accessRepository) {
+                                 MailConnectionRepository connectionRepository, MailAccessRepository accessRepository,
+                                 MailWatchService mailWatch) {
         this.googleAuthService = googleAuthService;
         this.mailProvider = mailProvider;
         this.connectionRepository = connectionRepository;
         this.accessRepository = accessRepository;
+        this.mailWatch = mailWatch;
     }
 
     public Optional<MailConnection> connectionOf(AppUser member) {
@@ -56,6 +59,7 @@ public class MailConnectionService {
                     .formatted(member.getEmail(), address));
         }
         googleAuthService.storeCredential(grant, member.getEmail());
+        mailWatch.accessRestored(member);
         return connectionRepository.findByMember(member)
                 .orElseGet(() -> connectionRepository.save(new MailConnection(member, address)));
     }
@@ -64,6 +68,7 @@ public class MailConnectionService {
     public void disconnect(AppUser member) throws IOException {
         googleAuthService.revoke(member);
         connectionRepository.findByMember(member).ifPresent(connectionRepository::delete);
+        mailWatch.forget(member);
     }
 
     /** The newest 200 searches and reads of the member's inbox. */

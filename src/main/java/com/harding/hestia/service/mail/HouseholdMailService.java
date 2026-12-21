@@ -142,8 +142,13 @@ public class HouseholdMailService {
         return accessRepository.countByHouseholdAndKindAndAccessedAtAfter(household, kind, OffsetDateTime.now().minusHours(1));
     }
 
+    /** The id that read_mail takes for a message in the member's inbox. */
+    static String mailId(AppUser inbox, String messageId) {
+        return new MailId(inbox.getId(), messageId).toString();
+    }
+
     private static FoundMail foundMail(AppUser inbox, Header header) {
-        return new FoundMail(new MailId(inbox.getId(), header.messageId()).toString(), nameOf(inbox),
+        return new FoundMail(mailId(inbox, header.messageId()), nameOf(inbox),
                 header.from(), header.subject(), header.date(), header.attachments());
     }
 

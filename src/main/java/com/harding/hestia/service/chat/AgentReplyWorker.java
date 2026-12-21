@@ -1,10 +1,9 @@
 package com.harding.hestia.service.chat;
 
 import com.harding.hestia.entity.chat.ChatMessage;
-import com.harding.hestia.properties.AgentProperties;
 import com.harding.hestia.repository.ChatMessageRepository;
-import com.harding.hestia.service.agent.A2aClient;
 import com.harding.hestia.service.agent.A2aTask;
+import com.harding.hestia.service.agent.AgentTasks;
 import com.harding.hestia.service.push.PushNotifications;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,7 +13,6 @@ import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 
 /**
@@ -26,20 +24,17 @@ public class AgentReplyWorker {
 
     private static final Logger log = LoggerFactory.getLogger(AgentReplyWorker.class);
 
-    private final A2aClient a2aClient;
+    private final AgentTasks agentTasks;
     private final ChatMessageRepository messageRepository;
-    private final AgentProperties properties;
     private final TaskExecutor taskExecutor;
     private final PushNotifications notifications;
 
-    public AgentReplyWorker(A2aClient a2aClient,
+    public AgentReplyWorker(AgentTasks agentTasks,
                             ChatMessageRepository messageRepository,
-                            AgentProperties properties,
                             TaskExecutor taskExecutor,
                             PushNotifications notifications) {
-        this.a2aClient = a2aClient;
+        this.agentTasks = agentTasks;
         this.messageRepository = messageRepository;
-        this.properties = properties;
         this.taskExecutor = taskExecutor;
         this.notifications = notifications;
     }
@@ -70,8 +65,7 @@ public class AgentReplyWorker {
     void fetchReply(AgentRequest request) {
         ChatMessage reply = messageRepository.findById(request.pendingReplyId()).orElseThrow();
         try {
-            A2aTask task = awaitFinished(a2aClient.sendMessage(request.contextId(), request.messageId(), request.text()),
-                    request.maxWait());
+            A2aTask task = agentTasks.run(request.contextId(), request.messageId(), request.text(), request.maxWait());
             if (task.isCompleted()) {
                 reply.complete(task.replyText() != null ? task.replyText() : "(Hestia finished without a reply.)");
             } else if (task.isWorking()) {
@@ -86,23 +80,5 @@ public class AgentReplyWorker {
         }
         messageRepository.save(reply);
         notifications.replyFinished(reply);
-    }
-
-    private A2aTask awaitFinished(A2aTask task, Duration maxWait) {
-        Instant deadline = Instant.now().plus(maxWait);
-        while (task.isWorking() && Instant.now().isBefore(deadline)) {
-            sleep(Duration.ofSeconds(properties.getPollIntervalSeconds()));
-            task = a2aClient.getTask(task.id());
-        }
-        return task;
-    }
-
-    private static void sleep(Duration duration) {
-        try {
-            Thread.sleep(duration);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while waiting for the agent", e);
-        }
     }
 }

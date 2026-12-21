@@ -10,6 +10,7 @@ import io.modelcontextprotocol.spec.McpSchema.Tool;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 import com.harding.hestia.service.chat.ReplySteps;
 import com.harding.hestia.service.mail.MailLimitReachedException;
+import com.harding.hestia.service.mail.UnattendedWork;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -52,10 +53,12 @@ public class McpTools {
 
     private final ObjectMapper objectMapper;
     private final ReplySteps replySteps;
+    private final UnattendedWork unattendedWork;
 
-    public McpTools(ObjectMapper objectMapper, ReplySteps replySteps) {
+    public McpTools(ObjectMapper objectMapper, ReplySteps replySteps, UnattendedWork unattendedWork) {
         this.objectMapper = objectMapper;
         this.replySteps = replySteps;
+        this.unattendedWork = unattendedWork;
     }
 
     /** A tool that changes nothing. */
@@ -97,6 +100,9 @@ public class McpTools {
             throw new IllegalStateException("The MCP request has no calling agent");
         }
         try {
+            if (unattendedWork.refuses(caller.householdId(), request.name())) {
+                throw new IllegalArgumentException("No member is here to ask for this. Name the area in your summary instead.");
+            }
             ToolArguments args = new ToolArguments(request.arguments(), objectMapper);
             Object result = handler.apply(caller, args);
             showToWaitingMembers(caller, request.name(), args, result);
@@ -110,6 +116,10 @@ public class McpTools {
 
     /** A member who waits for a reply sees what the agent did. A fault here must never fail the tool call. */
     private void showToWaitingMembers(Caller caller, String tool, ToolArguments args, Object result) {
+        if (unattendedWork.isRunning(caller.householdId())) {
+            // The call can be the unattended work's, and the member must not see that as a part of their reply.
+            return;
+        }
         try {
             replySteps.record(caller.householdId(), ToolCallLabels.describe(tool, args, result));
         } catch (RuntimeException e) {

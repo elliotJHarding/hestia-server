@@ -50,6 +50,25 @@ public class PushNotifications {
         }
     }
 
+    /** The words of an email can reach a todo, so the notification gives only the number. */
+    public void urgentTodos(AppUser member, int count) {
+        String body = count == 1 ? "Hestia found something urgent in your email" : "Hestia found %d urgent things in your email".formatted(count);
+        sendSafely(member, new PushMessage("Hestia", body, Map.of("screen", "todos")));
+    }
+
+    public void mailAccessLost(AppUser member) {
+        sendSafely(member, new PushMessage("Hestia", "Hestia can no longer read your inbox. Connect it again.",
+                Map.of("screen", "household")));
+    }
+
+    private void sendSafely(AppUser member, PushMessage message) {
+        try {
+            send(member, message);
+        } catch (RuntimeException e) {
+            log.warn("Could not send a notification to member {}", member.getId(), e);
+        }
+    }
+
     private void send(AppUser member, PushMessage message) {
         List<String> tokens = devices.findAllByOwner(member).stream().map(PushDevice::getToken).toList();
         if (tokens.isEmpty()) {

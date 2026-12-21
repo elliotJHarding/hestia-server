@@ -19,6 +19,20 @@ public interface MailProvider {
     /** The address of the inbox that a new, unsaved grant opens. */
     String addressOf(TokenResponse grant) throws IOException;
 
+    /** The newest position in the inbox. {@link #newSince} gives the mail after a position. */
+    String positionOf(AppUser inbox) throws IOException;
+
+    /**
+     * The inbox mail that arrived after the position, without promotions and social mail, and the position to go on
+     * from. A provider can forget an old position: then it gives the mail that arrived after the last check.
+     *
+     * @throws MailAccessLostException if the member's grant no longer opens the inbox
+     */
+    NewMail newSince(AppUser inbox, String position, Instant lastCheck) throws IOException;
+
+    record NewMail(List<Header> messages, String position) {
+    }
+
     record Header(String messageId, String from, String subject, Instant date, List<String> attachments) {
     }
 

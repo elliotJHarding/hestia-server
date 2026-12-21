@@ -10,6 +10,7 @@ import com.harding.hestia.entity.area.Bill;
 import com.harding.hestia.entity.area.HouseItem;
 import com.harding.hestia.entity.area.HouseItemKind;
 import com.harding.hestia.entity.area.InsurancePolicy;
+import com.harding.hestia.entity.area.LastChange;
 import com.harding.hestia.entity.area.PolicyStatus;
 import com.harding.hestia.entity.area.Todo;
 import com.harding.hestia.entity.area.TodoKind;
@@ -26,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -59,6 +61,9 @@ public class TodoService {
 
     /** A closed todo shows in the list for this many days, so a member can open it again. */
     static final int CLOSED_SHOWN_DAYS = 30;
+
+    private static final int URGENT_DAYS = 3;
+    private static final Set<TodoKind> URGENT_KINDS = EnumSet.of(TodoKind.PAYMENT, TodoKind.FINE);
 
     /** A todo title is one short line. */
     static final int TITLE_LENGTH = 60;
@@ -125,8 +130,8 @@ public class TodoService {
     }
 
     /**
-     * The agent adds a todo. When the same email already made a todo of this kind, or when an open todo has the
-     * same title and the same link, nothing changes and that todo comes back.
+     * The agent adds a todo. When the same email already made this todo (see {@link #sourceKeyOf}), or when an open
+     * todo has the same title and the same link, nothing changes and that todo comes back.
      */
     @Transactional
     public TodoView addFromAgent(UUID householdId, AgentTodoInput input) {
@@ -135,7 +140,7 @@ public class TodoService {
         TodoInput what = new TodoInput(given.title(), given.notes(), given.kind(), given.dueOn(), given.amount(),
                 given.vehicleId(), given.policyId(), given.houseItemId(), given.billId());
         String sourceKey = given.sourceEmailId() == null ? null
-                : "email:%s:%s".formatted(required("sourceEmailId", given.sourceEmailId().strip()), kindOf(what));
+                : sourceKeyOf(required("sourceEmailId", given.sourceEmailId().strip()), what);
         List<Todo> todos = todoRepository.findAllByHousehold(household);
         Optional<Todo> same = sourceKey != null
                 ? todos.stream().filter(todo -> sourceKey.equals(todo.getSourceKey())).findFirst()
@@ -150,6 +155,23 @@ public class TodoService {
         todo.setLastChange(Actor.AGENT.changeNow());
         log.info("Agent added a {} todo in household {}", todo.getKind(), householdId);
         return view(todoRepository.save(todo));
+    }
+
+    /**
+     * How many open todos the agent added since the time that cannot wait: a payment, a fine, or a deadline in the
+     * next days.
+     */
+    @Transactional(readOnly = true)
+    public int urgentFromAgentSince(FamilyGroup household, Instant since) {
+        LocalDate soon = LocalDate.now().plusDays(URGENT_DAYS);
+        return (int) todoRepository.findAllByHousehold(household).stream()
+                .filter(todo -> todo.isOpen() && todo.getOrigin() == TodoOrigin.AGENT)
+                // The agent adds a todo and never changes it, so its own last change is the day it was added.
+                .filter(todo -> todo.getLastChange().getBy() == LastChange.Author.AGENT
+                        && !todo.getLastChange().getAt().isBefore(since))
+                .filter(todo -> URGENT_KINDS.contains(todo.getKind())
+                        || todo.getDueOn() != null && !todo.getDueOn().isAfter(soon))
+                .count();
     }
 
     /** A member did it. A member can close any todo. */
@@ -378,6 +400,15 @@ public class TodoService {
                 .orElseThrow(() -> new ItemNotFoundException("The household has no house item " + input.houseItemId() + ".")));
         todo.setBill(input.billId() == null ? null : billRepository.findByIdAndHousehold(input.billId(), household)
                 .orElseThrow(() -> new ItemNotFoundException("The household has no bill " + input.billId() + ".")));
+    }
+
+    /**
+     * One email makes one todo of each kind. OTHER says nothing about the need, so there the day tells the needs
+     * apart: a school letter can hold several. The title cannot, because the agent words it differently each time.
+     */
+    private static String sourceKeyOf(String emailId, TodoInput what) {
+        String key = "email:%s:%s".formatted(emailId, kindOf(what));
+        return kindOf(what) == TodoKind.OTHER && what.dueOn() != null ? key + ":" + what.dueOn() : key;
     }
 
     private static TodoKind kindOf(TodoInput input) {
