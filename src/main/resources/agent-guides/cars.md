@@ -25,6 +25,13 @@ Yearly cycles:
 - Insurance and breakdown cover: renewal = the start date plus one year, minus one day.
 - Service: the last service plus one year, unless an email gives a mileage or another date.
 
+## Discovery
+
+- Call `hestia__list_vehicles` first, to see the cars that the household has.
+- Find each car that the household has had in the last 13 months, then what "What to find for each car" lists.
+- Search by registration, and by sender: DVLA, DVSA, main dealers, garages, service plans, finance companies, councils and parking firms.
+- Leave insurance and breakdown cover to the Insurance discovery. Draw a picture for each car that has a colour and no picture: follow the `car-picture` guide.
+
 ## Saving
 
 - Leave out the id: the server matches a known registration, and keeps the fields that you leave out.

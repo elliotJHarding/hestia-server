@@ -28,6 +28,12 @@ When a provider announces a new price, save it as `newAmount` with `newAmountFro
 
 A contract end that is near makes its own todo: 180 days before for a mortgage, 60 for rent, 30 for the others. Do not add a todo for it.
 
+## Discovery
+
+- Call `hestia__list_bills` first.
+- Find each bill that "What is a bill" lists, with its contract end and announced price changes.
+- Search by sender: lenders, the council, energy and water suppliers, broadband, mobile and TV providers, TV Licensing, and subscription services.
+
 ## Saving
 
 - Leave out the id: the server matches a known account number, and keeps the fields that you leave out.

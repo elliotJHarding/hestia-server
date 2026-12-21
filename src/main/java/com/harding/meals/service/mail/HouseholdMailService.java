@@ -125,13 +125,21 @@ public class HouseholdMailService {
                 message.text(), message.attachments());
     }
 
+    /** True if the household can make this many more searches and reads in the coming hour. */
+    public boolean hasRoomThisHour(FamilyGroup household, int searches, int reads) {
+        return usedLastHour(household, MailAccessKind.SEARCH) + searches <= searchesPerHour
+                && usedLastHour(household, MailAccessKind.READ) + reads <= readsPerHour;
+    }
+
     private void requireBelowLimit(FamilyGroup household, MailAccessKind kind, int perHour) {
-        long lastHour = accessRepository.countByHouseholdAndKindAndAccessedAtAfter(
-                household, kind, OffsetDateTime.now().minusHours(1));
-        if (lastHour >= perHour) {
+        if (usedLastHour(household, kind) >= perHour) {
             throw new MailLimitReachedException("The household used its %d mail %s for this hour. Try again later."
                     .formatted(perHour, kind == MailAccessKind.SEARCH ? "inbox searches" : "reads"));
         }
+    }
+
+    private long usedLastHour(FamilyGroup household, MailAccessKind kind) {
+        return accessRepository.countByHouseholdAndKindAndAccessedAtAfter(household, kind, OffsetDateTime.now().minusHours(1));
     }
 
     private static FoundMail foundMail(AppUser inbox, Header header) {

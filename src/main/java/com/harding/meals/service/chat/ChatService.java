@@ -76,7 +76,14 @@ public class ChatService {
     @Transactional
     public ChatConversation startTask(AppUser member, ChatTask task, String shownText, String agentText,
                                       Duration maxWait) {
-        ChatConversation conversation = conversationRepository.save(new ChatConversation(member, null, task));
+        return startTask(member, task, null, shownText, agentText, maxWait);
+    }
+
+    /** As {@link #startTask(AppUser, ChatTask, String, String, Duration)}, in a chat of the area. */
+    @Transactional
+    public ChatConversation startTask(AppUser member, ChatTask task, String area, String shownText, String agentText,
+                                      Duration maxWait) {
+        ChatConversation conversation = conversationRepository.save(new ChatConversation(member, area, task));
         return send(member, conversation, shownText, agentText, maxWait);
     }
 

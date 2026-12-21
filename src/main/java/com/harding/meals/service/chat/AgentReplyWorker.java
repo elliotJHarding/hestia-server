@@ -8,11 +8,14 @@ import com.harding.meals.service.agent.A2aTask;
 import com.harding.meals.service.push.PushNotifications;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Gets the agent's reply for one member message, off the request thread, and writes it
@@ -43,6 +46,21 @@ public class AgentReplyWorker {
 
     /** maxWait: after this, a reply that has not arrived is shown as failed. */
     public record AgentRequest(Long pendingReplyId, String contextId, String messageId, String text, Duration maxWait) {
+    }
+
+    /**
+     * A reply that is pending when the server starts has no thread to fetch it: the threads stopped with the
+     * old server. Mark it failed, so that the member can ask again and a discovery run does not wait for ever.
+     * Right while the server runs as one replica.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void failRepliesThatAServerRestartStopped() {
+        List<ChatMessage> orphaned = messageRepository.findAllByStatus(ChatMessage.Status.PENDING);
+        orphaned.forEach(reply -> reply.fail("Hestia stopped while replying. Try again."));
+        messageRepository.saveAll(orphaned);
+        if (!orphaned.isEmpty()) {
+            log.warn("Marked {} replies failed that a server restart stopped", orphaned.size());
+        }
     }
 
     public void fetchReplyLater(AgentRequest request) {

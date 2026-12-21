@@ -2,6 +2,9 @@ package com.harding.meals.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.harding.meals.base.BaseControllerTest;
+import com.harding.meals.entity.chat.ChatConversation;
+import com.harding.meals.repository.ChatConversationRepository;
+import com.harding.meals.service.chat.AgentReplyWorker;
 import com.harding.meals.dto.area.AreaDtos.NewArea;
 import com.harding.meals.entity.area.AreaIcon;
 import com.harding.meals.entity.user.AppUser;
@@ -50,6 +53,12 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
     @Autowired
     private CustomAreaService customAreas;
 
+    @Autowired
+    private ChatConversationRepository conversations;
+
+    @Autowired
+    private AgentReplyWorker replyWorker;
+
     private AppUser alex;
 
     @BeforeEach
@@ -74,6 +83,20 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
         awaitReply(chat, alex)
                 .andExpect(jsonPath("$.messages[1].status").value("COMPLETE"))
                 .andExpect(jsonPath("$.messages[1].text").value("Your home insurance renews on 14 Jan."));
+    }
+
+    @Test
+    void aReplyThatWasPendingWhenTheServerRestartedFailsSoThatTheMemberCanAskAgain() throws Exception {
+        ChatConversation chat = new ChatConversation(alex, null);
+        chat.addMemberMessage("Find our renewal");
+        chat.addPendingAgentReply();
+        UUID chatId = conversations.save(chat).getId();
+
+        replyWorker.failRepliesThatAServerRestartStopped();
+
+        mockMvc.perform(authenticatedGet("/chat/conversations/" + chatId, alex))
+                .andExpect(jsonPath("$.messages[1].status").value("FAILED"))
+                .andExpect(jsonPath("$.messages[1].text").value("Hestia stopped while replying. Try again."));
     }
 
     @Test

@@ -41,8 +41,27 @@ public class AgentGuides {
         return new Guide(topic, text);
     }
 
+    /** An area that discovery fills: its guide has a "## Discovery" section. */
+    public record DiscoveryArea(String key, String name) {
+    }
+
+    /**
+     * The areas that discovery fills, in guide order. A new area joins discovery when its guide gets a
+     * "## Discovery" section, with no change to the code. The name is the guide's "# " title.
+     */
+    public List<DiscoveryArea> discoveryAreas() {
+        return TOPICS.stream()
+                .filter(topic -> texts.get(topic).contains("\n## Discovery\n"))
+                .map(topic -> new DiscoveryArea(topic, titleOf(texts.get(topic))))
+                .toList();
+    }
+
     public String core() {
         return texts.get(CORE);
+    }
+
+    private static String titleOf(String text) {
+        return text.lines().filter(line -> line.startsWith("# ")).findFirst().orElseThrow().substring(2).strip();
     }
 
     private static String read(String topic) {

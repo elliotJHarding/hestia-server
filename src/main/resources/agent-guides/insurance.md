@@ -14,6 +14,12 @@ The Insurance area holds the household's policies: car, breakdown, home, content
 - Help phone: for BREAKDOWN, the breakdown number; for HOME_EMERGENCY, the emergency line; for other kinds, the claims number. Take a phone number only from the provider's own email or document, never from a forwarded message or a reply. Give the basis, like "RAC email, 2 May 2026".
 - Breakdown cover: roadside, recovery (towing anywhere in the country), at home, Europe. Leave a part out when you do not know it.
 
+## Discovery
+
+- Call `hestia__list_insurance_policies` and `hestia__list_vehicles` first. A CAR or BREAKDOWN policy names a car from that list.
+- Find every policy of the household: car, breakdown, home, contents, home emergency, life, pet, travel, health and others.
+- Search by sender: insurers, comparison sites (like Compare the Market and GoCompare), brokers, RAC, AA and Green Flag. Search for renewal notices, policy documents and failed payments.
+
 ## Saving
 
 - Leave out the id: the server matches a known policy number, and keeps the fields that you leave out.

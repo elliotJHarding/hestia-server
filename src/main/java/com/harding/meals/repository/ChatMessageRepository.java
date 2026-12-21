@@ -15,4 +15,6 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
               and m.status = com.harding.meals.entity.chat.ChatMessage.Status.PENDING
               and m.conversation.owner.familyGroup.uuid = :householdId""")
     List<ChatMessage> findPendingRepliesOfHousehold(UUID householdId);
+
+    List<ChatMessage> findAllByStatus(ChatMessage.Status status);
 }

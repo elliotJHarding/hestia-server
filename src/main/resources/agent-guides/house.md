@@ -20,6 +20,13 @@ Save each one with `hestia__save_house_item`.
 
 A check that is near or past makes its own todo, and so does a warranty that ends in 30 days or less. Do not add todos for them.
 
+## Discovery
+
+- Call `hestia__get_house` and `hestia__list_house_items` first.
+- Find the house facts, the safety checks, the appliances from receipts and order emails, and the tradespeople.
+- Search by sender: the council, solicitors, letting agents, surveyors, retailers, boiler and heating firms, and tradespeople.
+- Leave home emergency cover to the Insurance discovery, and the council tax bill to the Bills discovery. If the house has an address and no picture, draw it: follow the `house-picture` guide.
+
 ## Saving
 
 - `hestia__save_house` keeps the fields that you leave out. You can fill only an empty field: a field that has a value keeps it. If you find a different value, tell the member.
