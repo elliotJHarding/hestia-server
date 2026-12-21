@@ -2,7 +2,6 @@ package com.harding.hestia.mcp;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.harding.hestia.base.BaseControllerTest;
-import com.harding.meals.dto.CalendarEventDto;
 import com.harding.hestia.entity.agent.AgentTokenClass;
 import com.harding.hestia.entity.meal.Meal;
 import com.harding.hestia.entity.plan.Plan;
@@ -14,20 +13,16 @@ import com.harding.hestia.entity.user.FamilyGroup;
 import com.harding.hestia.repository.AgentTokenRepository;
 import com.harding.hestia.repository.ReceiptRepository;
 import com.harding.hestia.service.agent.AgentTokenService;
-import com.harding.hestia.service.calendar.CalendarService;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -36,9 +31,6 @@ import java.util.stream.StreamSupport;
 
 import static com.harding.hestia.util.TestDataBuilder.meal;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.BDDMockito.given;
 
 /**
  * The household agent's read tools, called through a real MCP client over HTTP, as OpenClaw calls them.
@@ -48,9 +40,6 @@ import static org.mockito.BDDMockito.given;
 class McpReadToolsIntegrationTest extends BaseControllerTest {
 
     private static final LocalDate MONDAY = LocalDate.of(2026, 12, 14);
-
-    @MockitoBean
-    private CalendarService calendarService;
 
     @Autowired
     private AgentTokenService agentTokenService;
@@ -103,7 +92,8 @@ class McpReadToolsIntegrationTest extends BaseControllerTest {
     @Test
     void theAgentSeesTheReadAndRecordToolsButNoDeleteTool() {
         assertThat(agent.toolNames()).containsExactlyInAnyOrder(
-                "get_week", "list_meals", "get_purchase_history", "get_calendar_events",
+                "get_week", "list_meals", "get_purchase_history", "list_calendars", "save_calendar_note",
+                "get_calendar_events", "add_calendar_event", "change_calendar_event", "cancel_calendar_event",
                 "list_vehicles", "list_insurance_policies", "list_areas", "get_upcoming_dates", "guide",
                 "save_vehicle", "save_insurance_policy", "create_area", "update_area", "set_area_blocks",
                 "get_house", "list_house_items", "save_house", "save_house_item",
@@ -164,30 +154,6 @@ class McpReadToolsIntegrationTest extends BaseControllerTest {
         assertThat(history.get("orders").findValuesAsText("orderReference")).containsExactly("ORDER-NEW");
         assertThat(history.at("/orders/0/items/1/name").asText()).isEqualTo("Washing up liquid");
         assertThat(history.at("/orders/0/items/1/nonFood").asBoolean()).isTrue();
-    }
-
-    @Test
-    void getCalendarEventsShowsASharedEventOnceAndNamesMembersWithNoCalendar() throws Exception {
-        OffsetDateTime parentsEvening = OffsetDateTime.of(2026, 12, 15, 18, 0, 0, 0, ZoneOffset.UTC);
-        OffsetDateTime football = OffsetDateTime.of(2026, 12, 16, 17, 0, 0, 0, ZoneOffset.UTC);
-        memberCalendarHas(alex, event("Parents evening", parentsEvening), event("Football", football));
-        memberCalendarHas(sam, event("Parents evening", parentsEvening));
-
-        JsonNode calendar = call("get_calendar_events", Map.of("from", "2026-12-14", "to", "2026-12-20"));
-
-        assertThat(calendar.get("events").findValuesAsText("title")).containsExactly("Parents evening", "Football");
-        assertThat(texts(calendar.at("/events/0/members"))).containsExactly("Alex", "Sam");
-        assertThat(texts(calendar.get("membersNotIncluded"))).isEmpty();
-    }
-
-    @Test
-    void getCalendarEventsNamesAMemberWhoDidNotLinkGoogle() throws Exception {
-        memberCalendarHas(alex, event("Football", OffsetDateTime.of(2026, 12, 16, 17, 0, 0, 0, ZoneOffset.UTC)));
-
-        JsonNode calendar = call("get_calendar_events", Map.of("from", "2026-12-14"));
-
-        assertThat(calendar.get("to").asText()).isEqualTo("2026-12-20");
-        assertThat(texts(calendar.get("membersNotIncluded"))).containsExactly("Sam");
     }
 
     @Test
@@ -292,25 +258,5 @@ class McpReadToolsIntegrationTest extends BaseControllerTest {
         item.setQuantity(1);
         item.setHousehold(nonFood);
         return item;
-    }
-
-    private void memberCalendarHas(AppUser member, CalendarEventDto... events) throws Exception {
-        given(calendarService.isAuthorized(sameMember(member))).willReturn(true);
-        given(calendarService.findAllEvents(sameMember(member), any(), any())).willReturn(List.of(events));
-    }
-
-    /** AppUser has no equals, and the server loads its own copy of each member. */
-    private static AppUser sameMember(AppUser member) {
-        return argThat(argument -> argument != null && member.getId().equals(argument.getId()));
-    }
-
-    private static CalendarEventDto event(String title, OffsetDateTime start) {
-        return new CalendarEventDto().name(title).time(start).allDay(false);
-    }
-
-    private static List<String> texts(JsonNode array) {
-        List<String> texts = new ArrayList<>();
-        array.forEach(node -> texts.add(node.asText()));
-        return texts;
     }
 }

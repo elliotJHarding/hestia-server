@@ -1,5 +1,8 @@
 package com.harding.hestia.service.mcp;
 
+import com.harding.hestia.service.calendar.CalendarChangeService.Added;
+import com.harding.hestia.service.calendar.CalendarChangeService.Changed;
+import com.harding.hestia.service.calendar.CalendarChangeService.Outcome;
 import com.harding.hestia.service.mail.HouseholdMailService.MailSearch;
 
 /** What a member sees for one tool call in the trail of a reply. */
@@ -15,6 +18,11 @@ final class ToolCallLabels {
             case "search_mail" -> mailSearch(args.string("query"), (MailSearch) result);
             case "read_mail" -> "Read an email";
             case "get_calendar_events" -> "Checked the calendar";
+            case "list_calendars" -> "Looked at your calendars";
+            case "save_calendar_note" -> "Noted what a calendar is for";
+            case "add_calendar_event" -> ((Added) result).alreadyThere() ? "Found the event in the calendar" : "Added an event to " + ((Added) result).calendar();
+            case "change_calendar_event" -> isDone(result) ? "Changed an event" : "Asked you to approve a change to an event";
+            case "cancel_calendar_event" -> isDone(result) ? "Cancelled an event" : "Asked you to approve a cancelled event";
             case "get_upcoming_dates" -> "Checked the dates coming up";
             case "get_week" -> "Looked at the week's plan";
             case "get_purchase_history" -> "Looked at past shopping";
@@ -37,6 +45,10 @@ final class ToolCallLabels {
             case "close_todo" -> "Closed a todo";
             default -> "Used " + tool.replace('_', ' ');
         };
+    }
+
+    private static boolean isDone(Object result) {
+        return ((Changed) result).outcome() == Outcome.DONE;
     }
 
     private static String mailSearch(String query, MailSearch search) {

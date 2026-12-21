@@ -118,13 +118,13 @@ public class GoogleAuthService {
     public void authorize(String authorizationCode, AppUser user) throws IOException {
         TokenResponse response = getAccessToken(authorizationCode, user.getEmail());
 
-        storeKeepingRefreshToken(response, user.getEmail());
+        storeCredential(response, user.getEmail());
     }
 
     public void authorizeMobile(String authorizationCode, AppUser user) throws IOException {
         TokenResponse response = getAccessToken(authorizationCode, user.getEmail(), "");
 
-        storeKeepingRefreshToken(response, user.getEmail());
+        storeCredential(response, user.getEmail());
     }
 
     /**
@@ -148,8 +148,16 @@ public class GoogleAuthService {
      * Stores an offline credential from an already-exchanged token response,
      * keyed by user email. Used by the web auth-code login so the single code
      * exchange is not repeated.
+     * <p>
+     * A sign-in asks for fewer scopes than the mail and calendar consents, and brings no refresh token when a
+     * grant exists. The stored grant then stays as it is: the sign-in's access token would cut off the inbox
+     * and the calendar until it expires.
      */
     public void storeCredential(TokenResponse response, String userId) throws IOException {
+        Credential stored = flow.loadCredential(userId);
+        if (isNull(response.getRefreshToken()) && nonNull(stored) && nonNull(stored.getRefreshToken())) {
+            return;
+        }
         storeKeepingRefreshToken(response, userId);
     }
 
@@ -191,11 +199,20 @@ public class GoogleAuthService {
 
     /** Gmail with a grant that is not stored yet: to see whose inbox it opens before it is stored. */
     public Gmail getGmailService(TokenResponse grant) {
-        Credential credential = new Credential(BearerToken.authorizationHeaderAccessMethod())
-                .setAccessToken(grant.getAccessToken());
-        return new Gmail.Builder(httpTransport, JSON_FACTORY, credential)
+        return new Gmail.Builder(httpTransport, JSON_FACTORY, unstored(grant))
                 .setApplicationName(APPLICATION_NAME)
                 .build();
+    }
+
+    /** Calendar with a grant that is not stored yet: to see whose calendar it opens before it is stored. */
+    public Calendar getCalendarService(TokenResponse grant) {
+        return new Calendar.Builder(httpTransport, JSON_FACTORY, unstored(grant))
+                .setApplicationName(APPLICATION_NAME)
+                .build();
+    }
+
+    private static Credential unstored(TokenResponse grant) {
+        return new Credential(BearerToken.authorizationHeaderAccessMethod()).setAccessToken(grant.getAccessToken());
     }
 
     /**

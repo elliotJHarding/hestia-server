@@ -1,9 +1,11 @@
 package com.harding.hestia.service.mail;
 
 import com.google.api.client.auth.oauth2.TokenResponse;
+import com.google.api.services.calendar.CalendarScopes;
 import com.harding.hestia.entity.mail.MailAccess;
 import com.harding.hestia.entity.mail.MailConnection;
 import com.harding.hestia.entity.user.AppUser;
+import com.harding.hestia.repository.CalendarConnectionRepository;
 import com.harding.hestia.repository.MailAccessRepository;
 import com.harding.hestia.repository.MailConnectionRepository;
 import com.harding.hestia.service.auth.google.GoogleAuthService;
@@ -25,15 +27,17 @@ public class MailConnectionService {
     private final MailConnectionRepository connectionRepository;
     private final MailAccessRepository accessRepository;
     private final MailWatchService mailWatch;
+    private final CalendarConnectionRepository calendarConnections;
 
     public MailConnectionService(GoogleAuthService googleAuthService, MailProvider mailProvider,
                                  MailConnectionRepository connectionRepository, MailAccessRepository accessRepository,
-                                 MailWatchService mailWatch) {
+                                 MailWatchService mailWatch, CalendarConnectionRepository calendarConnections) {
         this.googleAuthService = googleAuthService;
         this.mailProvider = mailProvider;
         this.connectionRepository = connectionRepository;
         this.accessRepository = accessRepository;
         this.mailWatch = mailWatch;
+        this.calendarConnections = calendarConnections;
     }
 
     public Optional<MailConnection> connectionOf(AppUser member) {
@@ -59,6 +63,10 @@ public class MailConnectionService {
                     .formatted(member.getEmail(), address));
         }
         googleAuthService.storeCredential(grant, member.getEmail());
+        if (!scopesOf(grant).contains(CalendarScopes.CALENDAR_EVENTS)) {
+            // The new grant replaces the old one, so Hestia can no longer change events for this member.
+            calendarConnections.deleteByMember(member);
+        }
         mailWatch.accessRestored(member);
         return connectionRepository.findByMember(member)
                 .orElseGet(() -> connectionRepository.save(new MailConnection(member, address)));
@@ -69,6 +77,7 @@ public class MailConnectionService {
         googleAuthService.revoke(member);
         connectionRepository.findByMember(member).ifPresent(connectionRepository::delete);
         mailWatch.forget(member);
+        calendarConnections.deleteByMember(member);
     }
 
     /** The newest 200 searches and reads of the member's inbox. */

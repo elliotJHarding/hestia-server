@@ -7,12 +7,12 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.UUID;
 
 /** Area data belongs to a household, so a member with no household has none. */
-final class MemberHousehold {
+public final class MemberHousehold {
 
     private MemberHousehold() {
     }
 
-    static UUID of(AppUser member) {
+    public static UUID of(AppUser member) {
         if (member.getFamilyGroup() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Join or create a household first");
         }

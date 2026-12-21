@@ -37,7 +37,7 @@ public class AreaController {
     @GetMapping("/calendar/week")
     HouseholdCalendar calendarWeek(@AuthenticationPrincipal AppUser member) {
         LocalDate today = LocalDate.now();
-        return calendar.events(MemberHousehold.of(member), today, today.plusDays(6));
+        return calendar.dayByDay(MemberHousehold.of(member), today, today.plusDays(6));
     }
 
     @GetMapping("/upcoming")

@@ -1,7 +1,6 @@
 package com.harding.hestia.service.mcp;
 
 import com.harding.hestia.entity.agent.AgentTokenClass;
-import com.harding.hestia.service.calendar.HouseholdCalendarService;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import org.springframework.stereotype.Component;
 
@@ -12,21 +11,18 @@ import java.util.Map;
 
 import static com.harding.hestia.service.mcp.McpSchemas.date;
 
-/** The Meals and Calendar read tools. Each reads the household of the calling agent token, and changes nothing. */
+/** The Meals read tools. Each reads the household of the calling agent token, and changes nothing. */
 @Component
 public class HouseholdReadTools implements McpToolSet {
 
-    static final int MAX_CALENDAR_DAYS = 31;
     static final int MAX_PURCHASE_HISTORY_DAYS = 366;
     static final int DEFAULT_PURCHASE_HISTORY_DAYS = 56;
 
     private final HouseholdReadService reads;
-    private final HouseholdCalendarService calendar;
     private final McpTools mcpTools;
 
-    public HouseholdReadTools(HouseholdReadService reads, HouseholdCalendarService calendar, McpTools mcpTools) {
+    public HouseholdReadTools(HouseholdReadService reads, McpTools mcpTools) {
         this.reads = reads;
-        this.calendar = calendar;
         this.mcpTools = mcpTools;
     }
 
@@ -53,20 +49,7 @@ public class HouseholdReadTools implements McpToolSet {
                                 .formatted(MAX_PURCHASE_HISTORY_DAYS),
                         Map.of("since", date("First order date, ISO format. Default: %d days ago."
                                 .formatted(DEFAULT_PURCHASE_HISTORY_DAYS))),
-                        (household, args) -> reads.purchases(household, purchasesSince(args))),
-                mcpTools.read("get_calendar_events",
-                        "Events from the calendars that each household member chose, merged. An event in two "
-                                + "members' calendars shows once, with both members. At most %d days."
-                                .formatted(MAX_CALENDAR_DAYS),
-                        Map.of(
-                                "from", date("First day, ISO format. Default: today."),
-                                "to", date("Last day, ISO format. Default: 6 days after from.")),
-                        (household, args) -> {
-                            LocalDate from = args.date("from", today());
-                            LocalDate to = args.date("to", from.plusDays(6));
-                            requireRange(from, to, MAX_CALENDAR_DAYS);
-                            return calendar.events(household, from, to);
-                        }));
+                        (household, args) -> reads.purchases(household, purchasesSince(args))));
     }
 
     private LocalDate purchasesSince(ToolArguments args) {
@@ -75,7 +58,7 @@ public class HouseholdReadTools implements McpToolSet {
         return since;
     }
 
-    private static void requireRange(LocalDate from, LocalDate to, int maxDays) {
+    static void requireRange(LocalDate from, LocalDate to, int maxDays) {
         if (to.isBefore(from)) {
             throw new IllegalArgumentException("The end date %s is before the start date %s.".formatted(to, from));
         }

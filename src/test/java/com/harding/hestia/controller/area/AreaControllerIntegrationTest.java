@@ -1,7 +1,6 @@
 package com.harding.hestia.controller.area;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.harding.meals.dto.CalendarEventDto;
 import com.harding.hestia.dto.area.AreaDtos.NewArea;
 import com.harding.hestia.entity.area.AreaIcon;
 import com.harding.hestia.entity.area.Block;
@@ -9,19 +8,27 @@ import com.harding.hestia.entity.area.Block.*;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.service.area.Actor;
 import com.harding.hestia.service.area.CustomAreaService;
-import com.harding.hestia.service.calendar.CalendarService;
+import com.harding.hestia.service.calendar.CalendarGateway;
+import com.harding.hestia.service.calendar.CalendarGateway.CalendarEvent;
+import com.harding.hestia.service.calendar.CalendarGateway.CalendarInfo;
+import com.harding.hestia.service.calendar.CalendarGateway.EventDetails;
+import com.harding.hestia.service.calendar.EventTime;
+import com.harding.hestia.entity.user.ActiveCalendar;
+import com.harding.hestia.entity.user.token.GoogleOauthToken;
+import com.harding.hestia.repository.AccessTokenRepository;
+import com.harding.hestia.repository.ActiveCalendarRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -31,10 +38,14 @@ class AreaControllerIntegrationTest extends AreaControllerTestBase {
     private static final LocalDate TODAY = LocalDate.now();
 
     @MockitoBean
-    private CalendarService calendarService;
+    private CalendarGateway calendarGateway;
 
     @Autowired
     private CustomAreaService customAreas;
+    @Autowired
+    private AccessTokenRepository grants;
+    @Autowired
+    private ActiveCalendarRepository activeCalendars;
 
     @Test
     void upcomingDatesComeFromCarsInsuranceAndAgentMadeAreasInDateOrder() throws Exception {
@@ -112,9 +123,9 @@ class AreaControllerIntegrationTest extends AreaControllerTestBase {
 
     @Test
     void theCalendarWeekMergesTheMembersCalendarsFromToday() throws Exception {
-        OffsetDateTime tonight = TODAY.atTime(18, 0).atOffset(java.time.ZoneOffset.UTC);
-        memberCalendarHas(alex, new CalendarEventDto().name("Parents evening").time(tonight).allDay(false));
-        memberCalendarHas(sam, new CalendarEventDto().name("Parents evening").time(tonight).allDay(false));
+        EventDetails parentsEvening = new EventDetails("Parents evening", EventTime.hours(TODAY.atTime(18, 0), TODAY.atTime(19, 0)), null, null);
+        memberCalendarHas(alex, parentsEvening);
+        memberCalendarHas(sam, parentsEvening);
 
         getAs(alex, "/areas/calendar/week")
                 .andExpect(jsonPath("$.from").value(TODAY.toString()))
@@ -135,10 +146,16 @@ class AreaControllerIntegrationTest extends AreaControllerTestBase {
                 new NewArea("pets", "Pets", AreaIcon.PAW, "Keep track of the pets.", List.of(blocks)), Actor.AGENT));
     }
 
-    private void memberCalendarHas(AppUser member, CalendarEventDto... events) throws Exception {
-        given(calendarService.isAuthorized(argThat(user -> user != null && member.getId().equals(user.getId()))))
-                .willReturn(true);
-        given(calendarService.findAllEvents(argThat(user -> user != null && member.getId().equals(user.getId())), any(), any()))
-                .willReturn(List.of(events));
+    /** The member chose their own calendar, and it holds the event. */
+    private void memberCalendarHas(AppUser member, EventDetails event) throws Exception {
+        String calendarId = member.getEmail();
+        GoogleOauthToken grant = new GoogleOauthToken();
+        grant.setId(member.getEmail());
+        grants.save(grant);
+        activeCalendars.save(new ActiveCalendar().user(member).calendarId(calendarId));
+        given(calendarGateway.calendarsOf(argThat(user -> user != null && member.getId().equals(user.getId()))))
+                .willReturn(List.of(new CalendarInfo(calendarId, calendarId, null, true, true)));
+        given(calendarGateway.events(any(), eq(calendarId), any(), any()))
+                .willReturn(List.of(new CalendarEvent(calendarId, "event", event, false, false)));
     }
 }

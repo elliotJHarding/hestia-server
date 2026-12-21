@@ -41,7 +41,7 @@ public class TodoTools implements McpToolSet {
                 mcpTools.record("add_todo",
                         "Adds a todo for something that a member must do or remember, which no field holds, in any "
                                 + "part of household life: a failed payment, a fine, a recall, a form to return, an "
-                                + "appointment, an invitation to answer. Link it to at most one item, or to none. If the same email already made a todo of "
+                                + "appointment to book, an invitation to answer. What happens at a time is a calendar event, not a todo. Link it to at most one item, or to none. If the same email already made a todo of "
                                 + "this kind (for OTHER: of this kind and day), or an open todo has the same title and "
                                 + "links, you get that todo back and nothing changes. The todo shows in the app at once.",
                         Map.ofEntries(

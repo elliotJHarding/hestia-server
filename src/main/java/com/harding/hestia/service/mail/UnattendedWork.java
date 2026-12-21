@@ -17,7 +17,8 @@ import java.util.UUID;
 @Component
 public class UnattendedWork {
 
-    private static final Set<String> AREA_CHANGES = Set.of("create_area", "update_area", "set_area_blocks");
+    /** What gives the household its structure: only a member can ask for a change to it. */
+    private static final Set<String> STRUCTURE_CHANGES = Set.of("create_area", "update_area", "set_area_blocks", "save_calendar_note");
 
     private final MailTriageRepository triages;
     private final ChatMessageRepository messages;
@@ -32,7 +33,7 @@ public class UnattendedWork {
     }
 
     public boolean refuses(UUID householdId, String tool) {
-        return AREA_CHANGES.contains(tool) && isRunning(householdId)
+        return STRUCTURE_CHANGES.contains(tool) && isRunning(householdId)
                 && messages.findPendingRepliesOfHousehold(householdId).isEmpty();
     }
 }

@@ -7,5 +7,7 @@ public enum ChatTask {
     /** Draw a car's picture and attach it to the car. */
     CAR_PICTURE,
     /** Draw the house from its Street View photo and attach it to the house. */
-    HOUSE_PICTURE
+    HOUSE_PICTURE,
+    /** Work out what each of the household's calendars is for. */
+    CALENDAR_LOOK
 }

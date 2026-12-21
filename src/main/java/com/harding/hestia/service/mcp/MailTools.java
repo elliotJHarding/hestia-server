@@ -14,7 +14,8 @@ import static com.harding.hestia.service.mcp.McpSchemas.string;
 /**
  * The mail tools. The main agent searches and reads. The reader agent, for unattended jobs, reads only the
  * messages that it is given. The main agent may read mail because app chats give it no tool that sends data
- * out or acts outside Hestia (see DESIGN.md "Email").
+ * out: the calendar tools write only to the household's own calendars, and never to an event with guests (see
+ * DESIGN.md "Email").
  */
 @Component
 public class MailTools implements McpToolSet {

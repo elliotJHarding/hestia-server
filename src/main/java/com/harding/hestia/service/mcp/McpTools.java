@@ -8,6 +8,7 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
+import com.harding.hestia.service.calendar.CalendarRefusedException;
 import com.harding.hestia.service.chat.ReplySteps;
 import com.harding.hestia.service.mail.MailLimitReachedException;
 import com.harding.hestia.service.mail.UnattendedWork;
@@ -101,13 +102,13 @@ public class McpTools {
         }
         try {
             if (unattendedWork.refuses(caller.householdId(), request.name())) {
-                throw new IllegalArgumentException("No member is here to ask for this. Name the area in your summary instead.");
+                throw new IllegalArgumentException("No member is here to ask for this. Say it in your summary instead.");
             }
             ToolArguments args = new ToolArguments(request.arguments(), objectMapper);
             Object result = handler.apply(caller, args);
             showToWaitingMembers(caller, request.name(), args, result);
             return CallToolResult.builder().addTextContent(objectMapper.writeValueAsString(result)).build();
-        } catch (IllegalArgumentException | NoSuchElementException | MailLimitReachedException e) {
+        } catch (IllegalArgumentException | NoSuchElementException | MailLimitReachedException | CalendarRefusedException e) {
             return CallToolResult.builder().addTextContent(e.getMessage()).isError(true).build();
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Could not write the result of " + request.name(), e);

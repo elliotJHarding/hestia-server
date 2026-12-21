@@ -14,7 +14,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * Google returns a refresh token only on first consent. These tests pin that a
- * later token response without one does not wipe the stored refresh token.
+ * later sign-in without one does not replace the stored grant, which can cover more
+ * scopes than the sign-in: the inbox and changes to the calendar.
  */
 class GoogleAuthServiceTest {
 
@@ -38,12 +39,12 @@ class GoogleAuthServiceTest {
     }
 
     @Test
-    void storeCredential_keepsStoredRefreshToken_whenNewResponseHasNone() throws Exception {
+    void storeCredential_keepsStoredGrant_whenNewResponseHasNoRefreshToken() throws Exception {
         service.storeCredential(tokenResponse("first-access", "first-consent-refresh"), USER);
 
         service.storeCredential(tokenResponse("second-access", null), USER);
 
-        assertEquals("second-access", service.flow.loadCredential(USER).getAccessToken());
+        assertEquals("first-access", service.flow.loadCredential(USER).getAccessToken());
         assertEquals("first-consent-refresh", service.flow.loadCredential(USER).getRefreshToken());
     }
 
