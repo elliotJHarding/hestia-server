@@ -40,6 +40,8 @@ final class ToolCallLabels {
             case "list_bills", "list_meter_readings" -> "Looked at your bills";
             case "save_bill" -> "Saved a bill";
             case "add_meter_reading" -> "Added a meter reading";
+            case "list_missing_logos" -> "Checked which logos are missing";
+            case "save_logo" -> "Added a logo";
             case "list_todos" -> "Looked at your todos";
             case "add_todo" -> "Added a todo";
             case "close_todo" -> "Closed a todo";

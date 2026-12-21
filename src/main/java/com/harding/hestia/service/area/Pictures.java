@@ -19,6 +19,16 @@ final class Pictures {
     }
 
     static byte[] pngOf(byte[] upload) {
+        try {
+            ByteArrayOutputStream png = new ByteArrayOutputStream();
+            ImageIO.write(scaled(read(upload)), "png", png);
+            return png.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not write the picture", e);
+        }
+    }
+
+    static BufferedImage read(byte[] upload) {
         if (upload == null || upload.length == 0) {
             throw new IllegalArgumentException("The picture is empty.");
         }
@@ -30,9 +40,7 @@ final class Pictures {
             if (image == null) {
                 throw new IllegalArgumentException("The picture is not a PNG or JPEG image.");
             }
-            ByteArrayOutputStream png = new ByteArrayOutputStream();
-            ImageIO.write(scaled(image), "png", png);
-            return png.toByteArray();
+            return image;
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read the picture", e);
         }

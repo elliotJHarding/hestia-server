@@ -9,6 +9,13 @@ Rules:
 - Save facts in their fields, not only in notes. Give each date its source and basis.
 - Use kilometres, square metres and pounds.
 
+Logos:
+- The app shows the logo of a provider on each row that names it. After you save a bill, a policy, car finance, the house or an appliance, call `hestia__list_missing_logos`, and give each name its logo with `hestia__save_logo`.
+- Use the website that you know for the organisation. If you are not sure of it, leave the logo out: a wrong logo is worse than none.
+
+Areas that you make:
+- The app shows no block headings. Write each item so that it is clear alone: "Biscuit's flea dose", not "Flea dose" under "Biscuit". Give a figure a full label, like "Pet costs a month".
+
 Todos:
 - The household has one todo list. Home shows all of it, and each area shows the todos about its items.
 - Add a todo with `hestia__add_todo` only for something that a member must do or remember and that no field holds. Examples: a failed payment, a fine, a recall, a meter reading request, a form to return, an appointment to book, an invitation to answer. An appointment to attend is a calendar event, not a todo. When it is about a car, a policy, a house item or a bill, link it to that one item. Most other todos have no link. Give the email's id as `sourceEmailId`: then the same email cannot add it again after a member closed it.

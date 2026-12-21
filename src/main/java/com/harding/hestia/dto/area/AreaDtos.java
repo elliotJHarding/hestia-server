@@ -165,6 +165,10 @@ public final class AreaDtos {
                            String notes, StatusView state, Source lastChange) {
     }
 
+    /** A row shows the logo whose name its provider's name starts with. savedAt changes with each new logo. */
+    public record LogoView(UUID id, String name, String domain, Instant savedAt) {
+    }
+
     public record MeterReadingInput(LocalDate readOn, BigDecimal electricityKwh, BigDecimal gasM3, BigDecimal waterM3,
                                     Boolean supplierEstimate) {
     }

@@ -246,7 +246,7 @@ public class AreaTools implements McpToolSet {
      */
     private static Map<String, Object> blocksSchema() {
         Map<String, Object> blockId = id("Leave out for a new block. Send it back to keep a block.");
-        Map<String, Object> title = string("A heading over the block. Optional.");
+        Map<String, Object> title = string("What the block is about. Optional. The app does not show it as a heading, so each item must be clear alone.");
         List<Map<String, Object>> blockTypes = List.of(
                 block("figures", "Key figures, like 'Monthly cost: £38'.", Map.of(
                         "id", blockId, "title", title,
