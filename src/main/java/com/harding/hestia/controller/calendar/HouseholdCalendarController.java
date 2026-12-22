@@ -6,6 +6,9 @@ import com.harding.hestia.entity.calendar.CalendarNote;
 import com.harding.hestia.entity.calendar.CalendarProposal;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.service.calendar.CalendarChangeService;
+import com.harding.hestia.service.calendar.ComingUp;
+import com.harding.hestia.service.calendar.ComingUpService;
+import com.harding.hestia.service.calendar.EventTime;
 import com.harding.hestia.service.calendar.CalendarConnectionService;
 import com.harding.hestia.service.calendar.CalendarRefusedException;
 import com.harding.hestia.service.calendar.HouseholdCalendars;
@@ -40,6 +43,9 @@ public class HouseholdCalendarController {
     public record ConnectCalendarRequest(String authCode, ClientTypes.GoogleCodeFlow codeFlow) {
     }
 
+    public record EventTitle(String title) {
+    }
+
     public record TimeDto(boolean allDay, LocalDateTime start, LocalDateTime end) {
     }
 
@@ -59,12 +65,33 @@ public class HouseholdCalendarController {
     private final CalendarConnectionService connectionService;
     private final HouseholdCalendars calendars;
     private final CalendarChangeService changes;
+    private final ComingUpService comingUp;
 
     public HouseholdCalendarController(CalendarConnectionService connectionService, HouseholdCalendars calendars,
-                                       CalendarChangeService changes) {
+                                       CalendarChangeService changes, ComingUpService comingUp) {
         this.connectionService = connectionService;
         this.calendars = calendars;
         this.changes = changes;
+        this.comingUp = comingUp;
+    }
+
+    /** The events of the next two weeks, in the colours that the member sees in Google Calendar. */
+    @GetMapping("/coming-up")
+    public ComingUp comingUp(@AuthenticationPrincipal AppUser member) {
+        return comingUp.comingUp(member, MemberHousehold.of(member), LocalDateTime.now(EventTime.ZONE));
+    }
+
+    /** Events with this title are no longer notable for the member. */
+    @PostMapping("/hidden-titles")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void hide(@RequestBody EventTitle hidden, @AuthenticationPrincipal AppUser member) {
+        comingUp.hide(member, hidden.title());
+    }
+
+    @DeleteMapping("/hidden-titles")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void show(@RequestParam String title, @AuthenticationPrincipal AppUser member) {
+        comingUp.show(member, title);
     }
 
     @GetMapping("/management")

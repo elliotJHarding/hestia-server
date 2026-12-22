@@ -24,14 +24,14 @@ public class InMemoryCalendars implements CalendarGateway {
 
     /** A member puts an event in the calendar, not through Hestia. Gives its id for the agent. */
     public String put(String calendarId, EventDetails details, boolean hasGuests) {
-        CalendarEvent event = new CalendarEvent(calendarId, "event-" + ++lastId, details, hasGuests, false);
+        CalendarEvent event = new CalendarEvent(calendarId, "event-" + ++lastId, details, hasGuests, false, false, null, null);
         return store(event);
     }
 
     /** A member edits an event in Google Calendar. */
     public void edit(String id, EventDetails details) {
         CalendarEvent event = get(EventRef.parse(id));
-        store(new CalendarEvent(event.calendarId(), event.id(), details, event.hasGuests(), event.repeats()));
+        store(new CalendarEvent(event.calendarId(), event.id(), details, event.hasGuests(), event.repeats(), event.birthday(), event.colour(), event.link()));
     }
 
     public Optional<EventDetails> find(String id) {
@@ -80,7 +80,7 @@ public class InMemoryCalendars implements CalendarGateway {
     public CalendarEvent move(AppUser member, String calendarId, String eventId, String toCalendarId) {
         CalendarEvent event = event(member, calendarId, eventId);
         cancel(member, calendarId, eventId);
-        store(new CalendarEvent(toCalendarId, eventId, event.details(), event.hasGuests(), event.repeats()));
+        store(new CalendarEvent(toCalendarId, eventId, event.details(), event.hasGuests(), event.repeats(), event.birthday(), event.colour(), event.link()));
         return event(member, toCalendarId, eventId);
     }
 

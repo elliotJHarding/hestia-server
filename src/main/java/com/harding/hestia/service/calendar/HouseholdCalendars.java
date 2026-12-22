@@ -11,6 +11,7 @@ import com.harding.hestia.repository.CalendarConnectionRepository;
 import com.harding.hestia.repository.CalendarNoteRepository;
 import com.harding.hestia.service.area.Households;
 import com.harding.hestia.service.calendar.CalendarGateway.CalendarInfo;
+import com.harding.hestia.service.calendar.CalendarGateway.Look;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -101,6 +102,12 @@ public class HouseholdCalendars {
         List<String> readFor() {
             return accesses.stream().filter(access -> note != null || access.chosen())
                     .map(access -> nameOf(access.member())).toList();
+        }
+
+        /** How the member sees it, or empty when they cannot. */
+        Optional<Look> lookFor(AppUser member) {
+            return accesses.stream().filter(access -> access.member().getId().equals(member.getId())).findFirst()
+                    .map(access -> access.info().look());
         }
 
         public boolean isEditable() {

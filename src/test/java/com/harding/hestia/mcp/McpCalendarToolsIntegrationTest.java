@@ -92,9 +92,9 @@ class McpCalendarToolsIntegrationTest extends BaseControllerTest {
         sam = createTestUserWithFamily(uniqueEmail("sam"), "Sam", household);
         family = "family-" + household.getUuid();
         alexs = alex.getEmail();
-        google.share(alex, new CalendarInfo(alexs, "Alex", null, true, true));
-        google.share(alex, new CalendarInfo(family, "Family", null, true, true));
-        google.share(sam, new CalendarInfo(family, "Our family", null, true, false));
+        google.share(alex, new CalendarInfo(alexs, "Alex", null, true, true, new CalendarGateway.Look(null, true)));
+        google.share(alex, new CalendarInfo(family, "Family", null, true, true, new CalendarGateway.Look(null, true)));
+        google.share(sam, new CalendarInfo(family, "Our family", null, true, false, new CalendarGateway.Look(null, true)));
         List.of(alex, sam).forEach(this::linkGoogle);
         householdCalendars.connected(alex);
         agent = new McpTestClient("http://localhost:" + port, contextPath + "/mcp",

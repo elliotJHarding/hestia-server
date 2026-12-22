@@ -154,8 +154,8 @@ class AreaControllerIntegrationTest extends AreaControllerTestBase {
         grants.save(grant);
         activeCalendars.save(new ActiveCalendar().user(member).calendarId(calendarId));
         given(calendarGateway.calendarsOf(argThat(user -> user != null && member.getId().equals(user.getId()))))
-                .willReturn(List.of(new CalendarInfo(calendarId, calendarId, null, true, true)));
+                .willReturn(List.of(new CalendarInfo(calendarId, calendarId, null, true, true, new CalendarGateway.Look(null, true))));
         given(calendarGateway.events(any(), eq(calendarId), any(), any()))
-                .willReturn(List.of(new CalendarEvent(calendarId, "event", event, false, false)));
+                .willReturn(List.of(new CalendarEvent(calendarId, "event", event, false, false, false, null, null)));
     }
 }

@@ -16,8 +16,15 @@ import java.util.Objects;
  */
 public interface CalendarGateway {
 
-    /** canEdit: the member may change the calendar's events. owned: it is the member's own, not shared with them. */
-    record CalendarInfo(String id, String name, String description, boolean canEdit, boolean owned) {
+    /**
+     * canEdit: the member may change the calendar's events. owned: it is the member's own, not shared with them.
+     * look: how the member sees it in their calendar app.
+     */
+    record CalendarInfo(String id, String name, String description, boolean canEdit, boolean owned, Look look) {
+    }
+
+    /** colour: as #rrggbb, in the shade that the member's calendar app shows. shown: the member did not turn the calendar off. */
+    record Look(String colour, boolean shown) {
     }
 
     /** What an event says. A null location or notes means none. */
@@ -30,8 +37,12 @@ public interface CalendarGateway {
         }
     }
 
-    /** repeats: it is one day of a repeating event, and a change applies to that day only. */
-    record CalendarEvent(String calendarId, String id, EventDetails details, boolean hasGuests, boolean repeats) {
+    /**
+     * repeats: it is one day of a repeating event, and a change applies to that day only.
+     * colour: the event's own colour, null when it has its calendar's. link: opens it in the calendar app, or null.
+     */
+    record CalendarEvent(String calendarId, String id, EventDetails details, boolean hasGuests, boolean repeats,
+                         boolean birthday, String colour, String link) {
     }
 
     /** The account that the grant opens, before the grant is stored. */

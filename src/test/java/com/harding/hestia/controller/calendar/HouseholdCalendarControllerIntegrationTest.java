@@ -60,7 +60,7 @@ class HouseholdCalendarControllerIntegrationTest extends BaseControllerTest {
         stored.setId(alex.getEmail());
         grants.save(stored);
         given(gateway.addressOf(any())).willReturn(alex.getEmail());
-        given(gateway.calendarsOf(any())).willReturn(List.of(new CalendarInfo("family", "Family", null, true, true)));
+        given(gateway.calendarsOf(any())).willReturn(List.of(new CalendarInfo("family", "Family", null, true, true, new CalendarGateway.Look(null, true))));
     }
 
     @Test

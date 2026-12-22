@@ -143,16 +143,20 @@ public class GoogleCalendarGateway implements CalendarGateway {
                 entry.getSummaryOverride() == null ? entry.getSummary() : entry.getSummaryOverride(),
                 entry.getDescription(),
                 EDITOR_ROLES.contains(entry.getAccessRole()),
-                "owner".equals(entry.getAccessRole()));
+                "owner".equals(entry.getAccessRole()),
+                new Look(GoogleColours.ofCalendar(entry.getBackgroundColor()), Boolean.TRUE.equals(entry.getSelected())));
     }
 
     static CalendarEvent toEvent(String calendarId, Event event) {
         String title = event.getSummary() == null ? "(no title)" : event.getSummary();
         boolean hasGuests = event.getAttendees() != null && !event.getAttendees().isEmpty()
                 || Boolean.TRUE.equals(event.getAttendeesOmitted());
+        boolean birthday = "birthday".equals(event.getEventType());
+        String ownColour = GoogleColours.ofEvent(event.getColorId());
         return new CalendarEvent(calendarId, event.getId(),
                 new EventDetails(title, timeOf(event), event.getLocation(), event.getDescription()),
-                hasGuests, event.getRecurringEventId() != null || event.getRecurrence() != null);
+                hasGuests, event.getRecurringEventId() != null || event.getRecurrence() != null,
+                birthday, birthday && ownColour == null ? GoogleColours.BIRTHDAY : ownColour, event.getHtmlLink());
     }
 
     /** Google gives an all-day event the day after its last day as its end. */
