@@ -17,8 +17,12 @@ import java.util.UUID;
 @Component
 public class UnattendedWork {
 
-    /** What gives the household its structure: only a member can ask for a change to it. */
-    private static final Set<String> STRUCTURE_CHANGES = Set.of("create_area", "update_area", "set_area_blocks", "save_calendar_note");
+    /**
+     * What only a member can start: a change to the household's structure, and a question on Home. An answer to a
+     * question becomes a fact, so an email must not choose what Hestia asks.
+     */
+    private static final Set<String> MEMBER_STARTED = Set.of("create_area", "update_area", "set_area_blocks",
+            "save_calendar_note", "ask_member");
 
     private final MailTriageRepository triages;
     private final ChatMessageRepository messages;
@@ -33,7 +37,7 @@ public class UnattendedWork {
     }
 
     public boolean refuses(UUID householdId, String tool) {
-        return STRUCTURE_CHANGES.contains(tool) && isRunning(householdId)
+        return MEMBER_STARTED.contains(tool) && isRunning(householdId)
                 && messages.findPendingRepliesOfHousehold(householdId).isEmpty();
     }
 }

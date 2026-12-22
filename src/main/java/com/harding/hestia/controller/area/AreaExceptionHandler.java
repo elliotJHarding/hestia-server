@@ -3,6 +3,7 @@ package com.harding.hestia.controller.area;
 import com.harding.hestia.controller.calendar.HouseholdCalendarController;
 import com.harding.hestia.controller.mail.MailController;
 import com.harding.hestia.service.maps.StreetViewUnavailableException;
+import com.harding.hestia.service.area.AlreadyAnsweredException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -26,6 +27,11 @@ class AreaExceptionHandler {
     @ExceptionHandler(NoSuchElementException.class)
     ProblemDetail notFound(NoSuchElementException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    @ExceptionHandler(AlreadyAnsweredException.class)
+    ProblemDetail alreadyAnswered(AlreadyAnsweredException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 
     @ExceptionHandler(StreetViewUnavailableException.class)
