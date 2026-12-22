@@ -46,6 +46,8 @@ final class ToolCallLabels {
             case "add_todo" -> "Added a todo";
             case "close_todo" -> "Closed a todo";
             case "change_todo" -> "Changed a todo";
+            case "list_questions" -> "Checked what you told Hestia";
+            case "ask_member" -> "Asked a question on Home";
             default -> "Used " + tool.replace('_', ' ');
         };
     }

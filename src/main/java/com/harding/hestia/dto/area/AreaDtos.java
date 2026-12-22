@@ -1,5 +1,6 @@
 package com.harding.hestia.dto.area;
 
+import com.harding.hestia.entity.area.QuestionContent.QuickAnswer;
 import com.harding.hestia.entity.area.*;
 import com.harding.hestia.entity.user.AppUser;
 
@@ -145,6 +146,24 @@ public final class AreaDtos {
         public static MemberView of(AppUser member, AppUser caller) {
             return new MemberView(member.getId(), member.shortName(), member.getId().equals(caller.getId()));
         }
+    }
+
+    /**
+     * The agent's question. A null kind is CHOICE. topic names what it settles. member is the name of the one member it is for, or null for
+     * the household.
+     */
+    public record AgentQuestionInput(Question.Kind kind, String topic, String text, String evidence,
+                                     String finding, List<String> facts, List<QuickAnswer> answers, String guess, String member) {
+    }
+
+    /** answer is one of the quick answers, or a member's own words. */
+    public record AnswerInput(String answer) {
+    }
+
+    /** member is null when the question is for the household. decidedBy is the member who answered or ended it. */
+    public record QuestionView(UUID id, Question.Kind kind, String topic, String text, String evidence,
+                               String finding, List<String> facts, List<QuickAnswer> answers, String guess, String member, Question.Status status,
+                               String answer, Instant askedAt, String decidedBy, Instant decidedAt) {
     }
 
     /** A member's PUT replaces every field. The agent's save keeps the fields it leaves out, and fills only empty ones. */

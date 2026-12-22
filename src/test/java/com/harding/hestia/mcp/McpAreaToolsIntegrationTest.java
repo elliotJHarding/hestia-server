@@ -17,11 +17,13 @@ import com.harding.hestia.repository.HouseItemRepository;
 import com.harding.hestia.repository.HouseRepository;
 import com.harding.hestia.repository.InsurancePolicyRepository;
 import com.harding.hestia.repository.MeterReadingRepository;
+import com.harding.hestia.repository.QuestionRepository;
 import com.harding.hestia.repository.TodoRepository;
 import com.harding.hestia.repository.VehicleRepository;
 import com.harding.hestia.service.agent.AgentTokenService;
 import com.harding.hestia.service.area.Actor;
 import com.harding.hestia.service.area.HouseService;
+import com.harding.hestia.service.area.QuestionService;
 import com.harding.hestia.service.area.TodoService;
 import com.harding.hestia.service.area.VehicleService;
 import com.harding.hestia.util.VehicleInputBuilder;
@@ -38,6 +40,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,6 +66,10 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
     private CustomAreaRepository areaRepository;
     @Autowired
     private TodoRepository todoRepository;
+    @Autowired
+    private QuestionRepository questionRepository;
+    @Autowired
+    private QuestionService questions;
     @Autowired
     private TodoService todos;
     @Autowired
@@ -98,6 +105,7 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
     @AfterEach
     void removeHousehold() {
         agent.close();
+        questionRepository.deleteAll(questionRepository.findAllByHouseholdOrderByAskedAt(household));
         todoRepository.deleteAll(todoRepository.findAllByHousehold(household));
         billRepository.findAllByHousehold(household)
                 .forEach(bill -> readingRepository.deleteAll(readingRepository.findAllByBillOrderByReadOnDesc(bill)));
@@ -385,5 +393,36 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
         assertThat(reading.get("supplierEstimate").asBoolean()).isTrue();
         assertThat(agent.call("list_meter_readings", Map.of("billId", energy)).findValuesAsText("id"))
                 .containsExactly(reading.get("id").asText());
+    }
+
+    @Test
+    void theAgentAsksAQuestionAndReadsTheMembersAnswer() {
+        String id = agent.call("ask_member", Map.of(
+                "topic", "meals.shop-day",
+                "text", "Shall I suggest dinners before your Monday shop?",
+                "evidence", "Based on your last 10 shops",
+                "finding", "9 of your last 10 shops were on a Monday",
+                "facts", List.of("Mon 14 Dec: Tesco collection"),
+                "answers", List.of(Map.of("answer", "Yes", "then", "I will suggest dinners before each Monday."),
+                        Map.of("answer", "No", "then", "I will suggest dinners only when you ask.")),
+                "guess", "I assume that you shop on Monday.")).get("id").asText();
+        questions.answer(alex, UUID.fromString(id), "We shop on Thursday");
+
+        JsonNode answered = agent.call("list_questions", Map.of()).get(0);
+
+        assertThat(answered.get("status").asText()).isEqualTo("ANSWERED");
+        assertThat(answered.get("answer").asText()).isEqualTo("We shop on Thursday");
+        assertThat(answered.get("decidedBy").asText()).isEqualTo("Alex");
+    }
+
+    @Test
+    void theAgentCannotAskAQuestionWithNoFacts() {
+        CallToolResult refused = agent.callTool("ask_member", Map.of("topic", "meals.shop-day", "text", "When do you shop?",
+                "evidence", "A guess", "finding", "Nothing", "facts", List.of(), "guess", "Monday",
+                "answers", List.of(Map.of("answer", "Monday", "then", "I will plan for Monday."),
+                        Map.of("answer", "Friday", "then", "I will plan for Friday."))));
+
+        assertThat(refused.isError()).isTrue();
+        assertThat(McpTestClient.textOf(refused)).contains("facts is required");
     }
 }
