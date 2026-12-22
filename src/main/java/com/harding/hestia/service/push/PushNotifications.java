@@ -1,7 +1,5 @@
 package com.harding.hestia.service.push;
 
-import com.harding.hestia.entity.chat.ChatConversation;
-import com.harding.hestia.entity.chat.ChatMessage;
 import com.harding.hestia.entity.push.PushDevice;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.repository.PushDeviceRepository;
@@ -13,10 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Tells a member's phones when something needs them, for example a finished chat reply.
- * A notification never carries the reply itself: the member opens the app to read it.
+ * Only the answer to a member's own chat can hold words from an email. A notification that nobody asked for never does.
  */
 @Service
 public class PushNotifications {
@@ -38,16 +37,11 @@ public class PushNotifications {
                 () -> devices.save(new PushDevice(token, member)));
     }
 
-    /** A push fault never fails the reply: it is logged only. */
-    public void replyFinished(ChatMessage reply) {
-        try {
-            ChatConversation chat = reply.getConversation();
-            String body = (reply.isCompletedAgentReply() ? "Hestia replied in “%s”" : "Hestia could not reply in “%s”")
-                    .formatted(chat.getTitle());
-            send(chat.getOwner(), new PushMessage("Hestia", body, Map.of("conversationId", chat.getId().toString())));
-        } catch (RuntimeException e) {
-            log.warn("Could not send the reply notification for message {}", reply.getId(), e);
-        }
+    /** One notification for each chat: a newer reply takes the place of the older one. */
+    public void chatReply(AppUser member, UUID chatId, String title, String body) {
+        String tag = "chat-" + chatId;
+        // The app shows the notification itself while it is open, and reads the tag from the data.
+        sendSafely(member, new PushMessage(title, body, Map.of("conversationId", chatId.toString(), "tag", tag), tag));
     }
 
     /** The words of an email can reach a todo, so the notification gives only the number. */
@@ -61,6 +55,7 @@ public class PushNotifications {
                 Map.of("screen", "household")));
     }
 
+    /** A push fault never fails the work that the notification is about: it is logged only. */
     private void sendSafely(AppUser member, PushMessage message) {
         try {
             send(member, message);

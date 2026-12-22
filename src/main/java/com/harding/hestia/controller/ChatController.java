@@ -59,6 +59,13 @@ public class ChatController {
         return view(chatService.send(member, id, text));
     }
 
+    /** A screen shows the chat's replies to the member, so their phone needs no notification. */
+    @PostMapping("/{id}/seen")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void seen(@AuthenticationPrincipal AppUser member, @PathVariable UUID id) {
+        chatService.markSeen(member, id);
+    }
+
     private Conversation view(ChatConversation conversation) {
         return Conversation.of(conversation, replySteps.of(conversation));
     }

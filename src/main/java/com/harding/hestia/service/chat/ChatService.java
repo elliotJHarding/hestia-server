@@ -17,6 +17,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -57,6 +58,12 @@ public class ChatService {
     public ChatConversation conversationOf(AppUser owner, UUID conversationId) {
         return conversationRepository.findByIdAndOwner(conversationId, owner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such chat"));
+    }
+
+    @Transactional
+    public void markSeen(AppUser owner, UUID conversationId) {
+        Instant now = Instant.now();
+        conversationOf(owner, conversationId).getMessages().forEach(message -> message.seen(now));
     }
 
     /**

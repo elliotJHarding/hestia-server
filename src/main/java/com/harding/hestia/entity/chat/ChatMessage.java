@@ -32,6 +32,9 @@ public class ChatMessage {
     @Column(nullable = false)
     private Instant createdAt;
 
+    /** When a screen first showed this agent reply to the member. Null until then. */
+    private Instant seenAt;
+
     protected ChatMessage() {
     }
 
@@ -64,6 +67,17 @@ public class ChatMessage {
 
     public boolean isCompletedAgentReply() {
         return author == Author.AGENT && status == Status.COMPLETE;
+    }
+
+    /** A screen showed the reply to the member. Does nothing for a pending reply: there is nothing to see yet. */
+    public void seen(Instant at) {
+        if (author == Author.AGENT && !isPending() && seenAt == null) {
+            seenAt = at;
+        }
+    }
+
+    public boolean isSeen() {
+        return seenAt != null;
     }
 
     public boolean isPending() {

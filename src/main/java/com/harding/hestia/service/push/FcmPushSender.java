@@ -1,6 +1,7 @@
 package com.harding.hestia.service.push;
 
 import com.google.firebase.messaging.AndroidConfig;
+import com.google.firebase.messaging.AndroidNotification;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.MessagingErrorCode;
@@ -32,7 +33,7 @@ class FcmPushSender implements PushSender {
                 .addAllTokens(to)
                 .setNotification(Notification.builder().setTitle(message.title()).setBody(message.body()).build())
                 .putAllData(message.data())
-                .setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.HIGH).build())
+                .setAndroidConfig(androidConfig(message))
                 .build();
         try {
             return unknownTokens(to, messaging.sendEachForMulticast(multicast).getResponses());
@@ -40,6 +41,19 @@ class FcmPushSender implements PushSender {
             log.warn("FCM did not take the notification: {}", e.getMessage());
             return Set.of();
         }
+    }
+
+    /** Private: a phone that hides sensitive content on its lock screen shows only that Hestia sent something. */
+    private static AndroidConfig androidConfig(PushMessage message) {
+        AndroidNotification.Builder notification = AndroidNotification.builder()
+                .setVisibility(AndroidNotification.Visibility.PRIVATE);
+        if (message.tag() != null) {
+            notification.setTag(message.tag());
+        }
+        return AndroidConfig.builder()
+                .setPriority(AndroidConfig.Priority.HIGH)
+                .setNotification(notification.build())
+                .build();
     }
 
     private static Set<String> unknownTokens(List<String> tokens, List<SendResponse> responses) {

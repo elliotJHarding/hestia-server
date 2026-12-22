@@ -9,6 +9,9 @@ Rules:
 - Save facts in their fields, not only in notes. Give each date its source and basis.
 - Use kilometres, square metres and pounds.
 
+Chat replies:
+- Start each reply with the answer or the result, in one short plain sentence. The member's phone shows only that sentence in a notification. "Your car insurance renews on 14 January." is right. "I looked through your inbox." is not.
+
 Logos:
 - The app shows the logo of a provider on each row that names it. After you save a bill, a policy, car finance, the house or an appliance, call `hestia__list_missing_logos`, and give each name its logo with `hestia__save_logo`.
 - Use the website that you know for the organisation. If you are not sure of it, leave the logo out: a wrong logo is worse than none.

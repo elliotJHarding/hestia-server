@@ -4,7 +4,6 @@ import com.harding.hestia.entity.chat.ChatMessage;
 import com.harding.hestia.repository.ChatMessageRepository;
 import com.harding.hestia.service.agent.A2aTask;
 import com.harding.hestia.service.agent.AgentTasks;
-import com.harding.hestia.service.push.PushNotifications;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -17,7 +16,8 @@ import java.util.List;
 
 /**
  * Gets the agent's reply for one member message, off the request thread, and writes it
- * to the pending reply. The client polls the conversation to see it, and the member's phones get a notification.
+ * to the pending reply. The client polls the conversation to see it, and {@link ReplyNotifier}
+ * tells the member's phones when no screen showed it.
  */
 @Component
 public class AgentReplyWorker {
@@ -27,16 +27,16 @@ public class AgentReplyWorker {
     private final AgentTasks agentTasks;
     private final ChatMessageRepository messageRepository;
     private final TaskExecutor taskExecutor;
-    private final PushNotifications notifications;
+    private final ReplyNotifier replyNotifier;
 
     public AgentReplyWorker(AgentTasks agentTasks,
                             ChatMessageRepository messageRepository,
                             TaskExecutor taskExecutor,
-                            PushNotifications notifications) {
+                            ReplyNotifier replyNotifier) {
         this.agentTasks = agentTasks;
         this.messageRepository = messageRepository;
         this.taskExecutor = taskExecutor;
-        this.notifications = notifications;
+        this.replyNotifier = replyNotifier;
     }
 
     /** maxWait: after this, a reply that has not arrived is shown as failed. */
@@ -79,6 +79,6 @@ public class AgentReplyWorker {
             reply.fail("Hestia is not reachable at the moment. Try again later.");
         }
         messageRepository.save(reply);
-        notifications.replyFinished(reply);
+        replyNotifier.notifyUnlessSeen(reply.getId());
     }
 }
