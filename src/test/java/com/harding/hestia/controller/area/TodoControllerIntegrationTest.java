@@ -2,16 +2,25 @@ package com.harding.hestia.controller.area;
 
 import com.harding.hestia.dto.area.AreaDtos.AgentTodoInput;
 import com.harding.hestia.entity.area.TodoKind;
+import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.service.area.TodoService;
+import com.harding.hestia.service.push.PushMessage;
+import com.harding.hestia.service.push.PushSender;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -21,6 +30,8 @@ class TodoControllerIntegrationTest extends AreaControllerTestBase {
     private static final String IN_150_DAYS = LocalDate.now().plusDays(150).toString();
     private static final String NEXT_YEAR = LocalDate.now().plusYears(1).toString();
 
+    @MockitoBean
+    private PushSender pushSender;
     @Autowired
     private TodoService todos;
 
@@ -168,5 +179,68 @@ class TodoControllerIntegrationTest extends AreaControllerTestBase {
         postAs(alex, "/todos", Map.of("title", "Pay", "vehicleId", golf, "billId", water))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("A todo can name one of vehicleId, policyId, houseItemId and billId."));
+    }
+
+    @Test
+    void aMemberGivesATodoToAnotherWhoHearsOfItWithoutItsWords() throws Exception {
+        hasPhone(sam, "sams-phone");
+        String todo = created(alex, "/todos", Map.of("title", "Book an eye test"));
+
+        putAs(alex, "/todos/" + todo + "/assignee", Map.of("memberId", sam.getId()))
+                .andExpect(jsonPath("$.assignee.name").value("Sam"));
+
+        getAs(sam, "/todos").andExpect(jsonPath("$[0].assignee.id").value(sam.getId()));
+        verify(pushSender).send(List.of("sams-phone"),
+                new PushMessage("Hestia", "Alex gave you a todo", Map.of("screen", "todos", "todoId", todo)));
+
+        putAs(sam, "/todos/" + todo + "/assignee", new HashMap<>()).andExpect(jsonPath("$.assignee").doesNotExist());
+    }
+
+    @Test
+    void aMemberWhoTakesATodoHearsNothing() throws Exception {
+        hasPhone(alex, "alexs-phone");
+        String todo = created(alex, "/todos", Map.of("title", "Book an eye test"));
+
+        putAs(alex, "/todos/" + todo + "/assignee", Map.of("memberId", alex.getId())).andExpect(status().isOk());
+
+        verify(pushSender, never()).send(any(), any());
+    }
+
+    @Test
+    void onlyAMemberOfTheHouseholdCanGetATodo() throws Exception {
+        String todo = created(alex, "/todos", Map.of("title", "Book an eye test"));
+
+        putAs(alex, "/todos/" + todo + "/assignee", Map.of("memberId", olly.getId())).andExpect(status().isNotFound());
+        putAs(olly, "/todos/" + todo + "/assignee", Map.of("memberId", olly.getId())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aChangeToTheWordsKeepsTheAssignee() throws Exception {
+        String todo = created(alex, "/todos", Map.of("title", "Book an eye test"));
+        putAs(alex, "/todos/" + todo + "/assignee", Map.of("memberId", sam.getId()));
+
+        putAs(alex, "/todos/" + todo, Map.of("title", "Book two eye tests"))
+                .andExpect(jsonPath("$.title").value("Book two eye tests"))
+                .andExpect(jsonPath("$.assignee.name").value("Sam"));
+    }
+
+    @Test
+    void eachMemberHasTheirOwnChatAboutATodo() throws Exception {
+        String todo = created(alex, "/todos", Map.of("title", "Book an eye test"));
+        Map<String, String> aboutTheTodo = Map.of("todoId", todo);
+
+        String chat = created(alex, "/chat/conversations", aboutTheTodo);
+
+        assertThat(created(alex, "/chat/conversations", aboutTheTodo)).isEqualTo(chat);
+        assertThat(created(sam, "/chat/conversations", aboutTheTodo)).isNotEqualTo(chat);
+        getAs(alex, "/chat/conversations")
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].todoId").value(todo))
+                .andExpect(jsonPath("$[0].title").value("Book an eye test"));
+        postAs(olly, "/chat/conversations", aboutTheTodo).andExpect(status().isNotFound());
+    }
+
+    private void hasPhone(AppUser member, String token) throws Exception {
+        putAs(member, "/push/devices", Map.of("token", token));
     }
 }

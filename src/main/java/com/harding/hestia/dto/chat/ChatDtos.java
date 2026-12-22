@@ -17,25 +17,27 @@ public final class ChatDtos {
     private ChatDtos() {
     }
 
-    public record StartConversationRequest(String area) {
+    /** todoId starts the chat about a todo, or gives back the member's chat about it. */
+    public record StartConversationRequest(String area, UUID todoId) {
     }
 
     public record SendMessageRequest(String text) {
     }
 
-    public record ConversationSummary(UUID id, String title, String area, Instant updatedAt, boolean awaitingReply) {
+    public record ConversationSummary(UUID id, String title, String area, UUID todoId, Instant updatedAt, boolean awaitingReply) {
 
         public static ConversationSummary of(ChatConversation conversation) {
             return new ConversationSummary(
                     conversation.getId(),
                     conversation.getTitle(),
                     conversation.getArea(),
+                    conversation.getTodoId(),
                     conversation.getUpdatedAt(),
                     conversation.isAwaitingReply());
         }
     }
 
-    public record Conversation(UUID id, String title, String area, boolean awaitingReply, List<Message> messages) {
+    public record Conversation(UUID id, String title, String area, UUID todoId, boolean awaitingReply, List<Message> messages) {
 
         /** @param steps the step texts of each agent reply, by reply id */
         public static Conversation of(ChatConversation conversation, Map<Long, List<String>> steps) {
@@ -43,6 +45,7 @@ public final class ChatDtos {
                     conversation.getId(),
                     conversation.getTitle(),
                     conversation.getArea(),
+                    conversation.getTodoId(),
                     conversation.isAwaitingReply(),
                     conversation.getMessages().stream()
                             .map(message -> Message.of(message, steps.getOrDefault(message.getId(), List.of())))

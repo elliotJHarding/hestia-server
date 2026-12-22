@@ -1,5 +1,6 @@
 package com.harding.hestia.controller.area;
 
+import com.harding.hestia.dto.area.AreaDtos.AssigneeInput;
 import com.harding.hestia.dto.area.AreaDtos.TodoInput;
 import com.harding.hestia.dto.area.AreaDtos.TodoView;
 import com.harding.hestia.entity.user.AppUser;
@@ -48,6 +49,11 @@ public class TodoController {
     @PostMapping("/{id}/reopen")
     TodoView reopen(@AuthenticationPrincipal AppUser member, @PathVariable UUID id) {
         return todos.reopen(MemberHousehold.of(member), id, Actor.member(member));
+    }
+
+    @PutMapping("/{id}/assignee")
+    TodoView assign(@AuthenticationPrincipal AppUser member, @PathVariable UUID id, @RequestBody AssigneeInput assignee) {
+        return todos.assign(MemberHousehold.of(member), id, assignee.memberId(), member);
     }
 
     /** A member's own todo goes. A todo from the agent or a rule closes as not needed, so it does not come back. */

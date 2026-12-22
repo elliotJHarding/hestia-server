@@ -1,6 +1,8 @@
 package com.harding.hestia.service.area;
 
+import com.harding.hestia.dto.area.AreaDtos.AgentTodoChange;
 import com.harding.hestia.dto.area.AreaDtos.AgentTodoInput;
+import com.harding.hestia.dto.area.AreaDtos.Assignee;
 import com.harding.hestia.dto.area.AreaDtos.Source;
 import com.harding.hestia.dto.area.AreaDtos.StatusView;
 import com.harding.hestia.dto.area.AreaDtos.StatusView.State;
@@ -16,12 +18,15 @@ import com.harding.hestia.entity.area.Todo;
 import com.harding.hestia.entity.area.TodoKind;
 import com.harding.hestia.entity.area.TodoOrigin;
 import com.harding.hestia.entity.area.Vehicle;
+import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.FamilyGroup;
+import com.harding.hestia.repository.AppUserRepository;
 import com.harding.hestia.repository.BillRepository;
 import com.harding.hestia.repository.HouseItemRepository;
 import com.harding.hestia.repository.InsurancePolicyRepository;
 import com.harding.hestia.repository.TodoRepository;
 import com.harding.hestia.repository.VehicleRepository;
+import com.harding.hestia.service.push.PushNotifications;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -80,16 +85,21 @@ public class TodoService {
     private final HouseItemRepository houseItemRepository;
     private final BillRepository billRepository;
     private final Households households;
+    private final AppUserRepository userRepository;
+    private final PushNotifications notifications;
 
     public TodoService(TodoRepository todoRepository, VehicleRepository vehicleRepository,
                        InsurancePolicyRepository policyRepository, HouseItemRepository houseItemRepository,
-                       BillRepository billRepository, Households households) {
+                       BillRepository billRepository, Households households,
+                       AppUserRepository userRepository, PushNotifications notifications) {
         this.todoRepository = todoRepository;
         this.vehicleRepository = vehicleRepository;
         this.policyRepository = policyRepository;
         this.houseItemRepository = houseItemRepository;
         this.billRepository = billRepository;
         this.households = households;
+        this.userRepository = userRepository;
+        this.notifications = notifications;
     }
 
     /**
@@ -127,6 +137,68 @@ public class TodoService {
         apply(household, todo, required("todo", input));
         todo.setLastChange(member.changeNow());
         return view(todo);
+    }
+
+    /** A member says who does a todo. The new assignee hears of it, unless they chose it themselves. */
+    @Transactional
+    public TodoView assign(UUID householdId, UUID id, Long memberId, AppUser by) {
+        FamilyGroup household = households.get(householdId);
+        Todo todo = find(household, id);
+        AppUser assignee = memberId == null ? null : userRepository.findAllByFamilyGroup(household).stream()
+                .filter(member -> member.getId().equals(memberId)).findFirst()
+                .orElseThrow(() -> new ItemNotFoundException("The household has no member " + memberId + "."));
+        assign(todo, assignee, by.getId(), by.shortName());
+        todo.setLastChange(Actor.member(by).changeNow());
+        return view(todo);
+    }
+
+    private void assign(Todo todo, AppUser assignee, Long byId, String byName) {
+        boolean changed = assignee != null
+                && (todo.getAssignee() == null || !todo.getAssignee().getId().equals(assignee.getId()));
+        todo.setAssignee(assignee);
+        if (changed && todo.isOpen() && !assignee.getId().equals(byId)) {
+            notifications.todoAssigned(assignee, byName, todo.getId());
+        }
+    }
+
+    /**
+     * The agent changes a todo for the member who asked in a chat. A rule's todo repeats the date of its item, so
+     * the date changes there.
+     */
+    @Transactional
+    public TodoView changeFromAgent(UUID householdId, UUID id, AgentTodoChange change, AppUser askedBy) {
+        FamilyGroup household = households.get(householdId);
+        Todo todo = find(household, id);
+        if (change.dueOn() != null && todo.getOrigin() == TodoOrigin.RULE) {
+            throw new IllegalArgumentException("Hestia made this todo from a date. Change the date of the car, policy, "
+                    + "house item or bill, and the todo follows.");
+        }
+        Optional.ofNullable(optional("title", change.title())).ifPresent(todo::setTitle);
+        Optional.ofNullable(optionalLong("notes", change.notes())).ifPresent(todo::setNotes);
+        Optional.ofNullable(change.dueOn()).ifPresent(todo::setDueOn);
+        Optional.ofNullable(notNegative("amount", change.amount())).ifPresent(todo::setAmount);
+        if (change.assignee() != null) {
+            assign(todo, memberNamed(household, change.assignee()), askedBy.getId(), askedBy.shortName());
+        }
+        todo.setLastChange(Actor.AGENT.changeNow());
+        return view(todo);
+    }
+
+    /** Null for "anyone". */
+    private AppUser memberNamed(FamilyGroup household, String name) {
+        if (name.strip().equalsIgnoreCase("anyone")) {
+            return null;
+        }
+        List<AppUser> members = userRepository.findAllByFamilyGroup(household);
+        List<AppUser> named = members.stream()
+                .filter(member -> name.strip().equalsIgnoreCase(member.shortName())
+                        || name.strip().equalsIgnoreCase(Actor.member(member).name()))
+                .toList();
+        if (named.size() != 1) {
+            throw new IllegalArgumentException("assignee must be 'anyone' or one of: "
+                    + members.stream().map(member -> Actor.member(member).name()).collect(Collectors.joining(", ")) + ".");
+        }
+        return named.getFirst();
     }
 
     /**
@@ -186,17 +258,17 @@ public class TodoService {
     }
 
     /**
-     * The agent closes a todo that it made, when an email shows that it is done. Why only its own: a member's
-     * todo is the member's to close, and a rule's todo closes when its date moves on.
+     * The agent closes a todo: any todo when a member asks in a chat, else only one that it made. Why: an email
+     * must not close what a member wrote, and a rule's todo closes when its date moves on.
      */
     @Transactional
-    public TodoView doneFromAgent(UUID householdId, UUID id, String basis) {
+    public TodoView closeFromAgent(UUID householdId, UUID id, Todo.Closed because, String basis, boolean memberAsks) {
         Todo todo = find(households.get(householdId), id);
-        if (todo.getOrigin() != TodoOrigin.AGENT) {
+        if (todo.getOrigin() != TodoOrigin.AGENT && !memberAsks) {
             throw new IllegalArgumentException("Only a member can close this todo. Tell the member what you found.");
         }
         if (todo.isOpen()) {
-            todo.close(Todo.Closed.DONE, Actor.AGENT.name(), LocalDate.now());
+            todo.close(because, Actor.AGENT.name(), LocalDate.now());
             todo.setBasis(Optional.ofNullable(optional("basis", basis)).orElse(todo.getBasis()));
             todo.setLastChange(Actor.AGENT.changeNow());
         }
@@ -435,6 +507,6 @@ public class TodoService {
                 todo.getHouseItem() == null ? null : todo.getHouseItem().getId(),
                 todo.getBill() == null ? null : todo.getBill().getId(), todo.getOrigin(), todo.getBasis(),
                 todo.getCreatedOn(), todo.getClosedOn(), todo.getClosedBecause(), todo.getClosedBy(),
-                todo.getLastChange() == null ? null : Source.of(todo.getLastChange()));
+                todo.getLastChange() == null ? null : Source.of(todo.getLastChange()), Assignee.of(todo.getAssignee()));
     }
 }

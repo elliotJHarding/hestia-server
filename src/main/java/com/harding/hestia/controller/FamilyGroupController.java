@@ -7,17 +7,15 @@ import com.harding.hestia.entity.user.FamilyGroup;
 import com.harding.hestia.mapping.UserMapper;
 import com.harding.hestia.repository.AppUserRepository;
 import com.harding.hestia.repository.FamilyGroupRepository;
-import org.apache.catalina.User;
-import org.apache.coyote.BadRequestException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ServerErrorException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 import static java.util.Objects.nonNull;
@@ -40,8 +38,13 @@ public class FamilyGroupController {
 
         AppUser appUser = appUserRepository.findByUsername(user.getUsername());
 
+        // A member with no household sees nobody: a search for "no household" would find every such user.
+        if (appUser.getFamilyGroup() == null) {
+            return new FamilyGroupDto().users(List.of());
+        }
+
         return new FamilyGroupDto()
-                .uuid(nonNull(appUser.getFamilyGroup()) ? appUser.getFamilyGroup().getUuid() : null)
+                .uuid(appUser.getFamilyGroup().getUuid())
                 .users(appUserRepository.findAllByFamilyGroup(appUser.getFamilyGroup()).stream()
                         .filter(u -> !u.getUsername().equals(appUser.getUsername()))
                         .map(u -> userMapper.toDto(u.getPublicDetails()))
@@ -66,13 +69,21 @@ public class FamilyGroupController {
         return familyGroup.getUuid();
     }
 
-    @PostMapping("familyGroup/{uuid}")
-    void joinFamilyGroup(@PathVariable String uuid, @AuthenticationPrincipal AppUser user) throws BadRequestException {
-        if (nonNull(uuid)) {
-            
-        } else {
-            throw new BadRequestException();
+    /** The household's uuid is its invite code. A member of another household cannot join: their data would stay behind. */
+    @PostMapping("/familyGroup/{uuid}")
+    FamilyGroupDto joinFamilyGroup(@PathVariable UUID uuid, @AuthenticationPrincipal AppUser user) {
+        AppUser appUser = appUserRepository.findByUsername(user.getUsername());
+        FamilyGroup household = familyGroupRepository.findById(uuid)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No household has this code"));
+
+        FamilyGroup current = appUser.getFamilyGroup();
+        if (nonNull(current) && !current.getUuid().equals(uuid)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "You are already in another household");
         }
+
+        appUser.setFamilyGroup(household);
+        appUserRepository.save(appUser);
+        return getFamilyGroup(appUser);
     }
 
 }

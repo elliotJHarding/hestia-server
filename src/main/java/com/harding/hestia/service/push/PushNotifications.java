@@ -50,6 +50,12 @@ public class PushNotifications {
         sendSafely(member, new PushMessage("Hestia", body, Map.of("screen", "todos")));
     }
 
+    /** Not the todo's title: the words of an email can reach it. */
+    public void todoAssigned(AppUser assignee, String by, UUID todoId) {
+        sendSafely(assignee, new PushMessage("Hestia", by + " gave you a todo",
+                Map.of("screen", "todos", "todoId", todoId.toString())));
+    }
+
     public void mailAccessLost(AppUser member) {
         sendSafely(member, new PushMessage("Hestia", "Hestia can no longer read your inbox. Connect it again.",
                 Map.of("screen", "household")));

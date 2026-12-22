@@ -1,5 +1,6 @@
 package com.harding.hestia.service.chat;
 
+import com.harding.hestia.entity.area.Todo;
 import com.harding.hestia.entity.chat.ChatConversation;
 import com.harding.hestia.entity.chat.ChatMessage;
 import com.harding.hestia.entity.chat.ChatTask;
@@ -8,6 +9,7 @@ import com.harding.hestia.properties.AgentProperties;
 import com.harding.hestia.repository.ChatConversationRepository;
 import com.harding.hestia.repository.ChatMessageRepository;
 import com.harding.hestia.repository.CustomAreaRepository;
+import com.harding.hestia.repository.TodoRepository;
 import com.harding.hestia.service.chat.AgentReplyWorker.AgentRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,22 +31,37 @@ public class ChatService {
     private final ChatMessageRepository messageRepository;
     private final AgentReplyWorker agentReplyWorker;
     private final CustomAreaRepository customAreaRepository;
+    private final TodoRepository todoRepository;
     private final AgentProperties properties;
 
     public ChatService(ChatConversationRepository conversationRepository,
                        ChatMessageRepository messageRepository,
                        AgentReplyWorker agentReplyWorker,
                        CustomAreaRepository customAreaRepository,
+                       TodoRepository todoRepository,
                        AgentProperties properties) {
         this.properties = properties;
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.agentReplyWorker = agentReplyWorker;
         this.customAreaRepository = customAreaRepository;
+        this.todoRepository = todoRepository;
     }
 
     public ChatConversation startConversation(AppUser owner, String area) {
         return conversationRepository.save(new ChatConversation(owner, area));
+    }
+
+    /** The member's own chat about a todo of their household. The first time, it starts. */
+    public ChatConversation conversationAboutTodo(AppUser owner, UUID todoId) {
+        return conversationRepository.findFirstByOwnerAndTodoIdOrderByUpdatedAtDesc(owner, todoId)
+                .orElseGet(() -> conversationRepository.save(ChatConversation.about(todoOf(owner, todoId), owner)));
+    }
+
+    private Todo todoOf(AppUser member, UUID todoId) {
+        return Optional.ofNullable(member.getFamilyGroup())
+                .flatMap(household -> todoRepository.findByIdAndHousehold(todoId, household))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such todo"));
     }
 
     public Optional<ChatConversation> lastTaskOf(AppUser owner, ChatTask task) {
@@ -118,8 +135,11 @@ public class ChatService {
      * A chat in an area that the agent made also carries that area's name and purpose.
      */
     private String withChatContext(AppUser member, ChatConversation conversation, String text) {
-        return "[Hestia app chat. Member: %s. Area: %s.]%n%n%s"
-                .formatted(member.getPublicDetails().getName(), areaContext(member, conversation.getArea()), text);
+        String about = conversation.getTodoId() == null
+                ? "Area: " + areaContext(member, conversation.getArea())
+                : "About the todo %s, “%s”".formatted(conversation.getTodoId(), conversation.getTitle());
+        return "[Hestia app chat. Member: %s. %s.]%n%n%s"
+                .formatted(member.getPublicDetails().getName(), about, text);
     }
 
     private String areaContext(AppUser member, String area) {

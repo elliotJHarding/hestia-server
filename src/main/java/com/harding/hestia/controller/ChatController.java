@@ -41,6 +41,9 @@ public class ChatController {
 
     @PostMapping
     Conversation start(@AuthenticationPrincipal AppUser member, @RequestBody(required = false) StartConversationRequest request) {
+        if (request != null && request.todoId() != null) {
+            return view(chatService.conversationAboutTodo(member, request.todoId()));
+        }
         String area = request != null ? request.area() : null;
         return view(chatService.startConversation(member, area));
     }

@@ -1,5 +1,6 @@
 package com.harding.hestia.entity.area;
 
+import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.FamilyGroup;
 import jakarta.persistence.*;
 
@@ -50,6 +51,9 @@ public class Todo {
     private HouseItem houseItem;
     @ManyToOne
     private Bill bill;
+    /** The member who does it. Null for anyone. */
+    @ManyToOne
+    private AppUser assignee;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -118,6 +122,8 @@ public class Todo {
     public void setHouseItem(HouseItem houseItem) { this.houseItem = houseItem; }
     public Bill getBill() { return bill; }
     public void setBill(Bill bill) { this.bill = bill; }
+    public AppUser getAssignee() { return assignee; }
+    public void setAssignee(AppUser assignee) { this.assignee = assignee; }
     public TodoOrigin getOrigin() { return origin; }
     public String getSourceKey() { return sourceKey; }
     public void setSourceKey(String sourceKey) { this.sourceKey = sourceKey; }

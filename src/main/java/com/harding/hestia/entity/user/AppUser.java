@@ -121,6 +121,14 @@ public class AppUser implements UserDetails {
         this.publicDetails = publicDetails;
     }
 
+    /** The name that the household uses: the given name, else the full name, else the email. */
+    public String shortName() {
+        if (publicDetails == null || publicDetails.getName() == null) {
+            return email;
+        }
+        return publicDetails.getGivenName() == null ? publicDetails.getName() : publicDetails.getGivenName();
+    }
+
     public FamilyGroup getFamilyGroup() {
         return familyGroup;
     }

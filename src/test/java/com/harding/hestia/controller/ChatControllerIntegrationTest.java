@@ -5,6 +5,9 @@ import com.harding.hestia.base.BaseControllerTest;
 import com.harding.hestia.entity.chat.ChatConversation;
 import com.harding.hestia.repository.ChatConversationRepository;
 import com.harding.hestia.service.chat.AgentReplyWorker;
+import com.harding.hestia.service.chat.ChatService;
+import com.harding.hestia.service.area.TodoService;
+import com.harding.hestia.dto.area.AreaDtos.TodoInput;
 import com.harding.hestia.dto.area.AreaDtos.NewArea;
 import com.harding.hestia.entity.area.AreaIcon;
 import com.harding.hestia.entity.user.AppUser;
@@ -52,6 +55,12 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
 
     @Autowired
     private CustomAreaService customAreas;
+
+    @Autowired
+    private TodoService todos;
+
+    @Autowired
+    private ChatService chatService;
 
     @Autowired
     private ChatConversationRepository conversations;
@@ -129,6 +138,21 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
         verify(a2aClient).sendMessage(anyString(), anyString(), eq(
                 "[Hestia app chat. Member: Sam. Area: pets, which you made: Pets. Its purpose: Keep track of the pets.]%n%nWhen is Biscuit's jab?"
                         .formatted()));
+    }
+
+    @Test
+    void aChatAboutATodoTellsTheAgentWhichOne() throws Exception {
+        agentReplies("Noted.");
+        AppUser sam = createTestUserWithFamily(uniqueEmail("sam"), "Sam", createTestFamilyGroup("Harding"));
+        UUID todo = todos.add(sam.getFamilyGroup().getUuid(), new TodoInput("Book an eye test", null, null, null, null,
+                null, null, null, null), Actor.member(sam)).id();
+        UUID chat = chatService.conversationAboutTodo(sam, todo).getId();
+
+        send(chat, sam, "Who did it last year?");
+        awaitReply(chat, sam);
+
+        verify(a2aClient).sendMessage(anyString(), anyString(), eq(
+                "[Hestia app chat. Member: Sam. About the todo %s, “Book an eye test”.]%n%nWho did it last year?".formatted(todo)));
     }
 
     @Test
