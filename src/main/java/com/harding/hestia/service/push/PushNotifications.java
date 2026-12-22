@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Tells a member's phones when something needs them, for example a finished chat reply.
@@ -54,6 +55,12 @@ public class PushNotifications {
     public void urgentTodos(AppUser member, int count) {
         String body = count == 1 ? "Hestia found something urgent in your email" : "Hestia found %d urgent things in your email".formatted(count);
         sendSafely(member, new PushMessage("Hestia", body, Map.of("screen", "todos")));
+    }
+
+    /** Not the todo's title: the words of an email can reach it. */
+    public void todoAssigned(AppUser assignee, String by, UUID todoId) {
+        sendSafely(assignee, new PushMessage("Hestia", by + " gave you a todo",
+                Map.of("screen", "todos", "todoId", todoId.toString())));
     }
 
     public void mailAccessLost(AppUser member) {

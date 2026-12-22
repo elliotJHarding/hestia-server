@@ -15,5 +15,7 @@ public interface ChatConversationRepository extends JpaRepository<ChatConversati
 
     Optional<ChatConversation> findByIdAndOwner(UUID id, AppUser owner);
 
+    Optional<ChatConversation> findFirstByOwnerAndTodoIdOrderByUpdatedAtDesc(AppUser owner, UUID todoId);
+
     Optional<ChatConversation> findFirstByOwnerAndTaskOrderByUpdatedAtDesc(AppUser owner, ChatTask task);
 }

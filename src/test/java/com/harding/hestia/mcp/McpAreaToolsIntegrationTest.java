@@ -3,12 +3,15 @@ package com.harding.hestia.mcp;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.harding.hestia.base.BaseControllerTest;
 import com.harding.hestia.entity.agent.AgentTokenClass;
+import com.harding.hestia.entity.chat.ChatConversation;
+import com.harding.hestia.entity.chat.ChatTask;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.FamilyGroup;
 import com.harding.hestia.dto.area.AreaDtos.TodoInput;
 import com.harding.hestia.dto.area.AreaDtos.HouseInput;
 import com.harding.hestia.repository.AgentTokenRepository;
 import com.harding.hestia.repository.BillRepository;
+import com.harding.hestia.repository.ChatConversationRepository;
 import com.harding.hestia.repository.CustomAreaRepository;
 import com.harding.hestia.repository.HouseItemRepository;
 import com.harding.hestia.repository.HouseRepository;
@@ -73,6 +76,9 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
     @Autowired
     private MeterReadingRepository readingRepository;
 
+    @Autowired
+    private ChatConversationRepository conversations;
+
     @Value("${server.servlet.context-path:}")
     private String contextPath;
 
@@ -102,6 +108,7 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
         vehicleRepository.deleteAll(vehicleRepository.findAllByHouseholdOrderByName(household));
         areaRepository.deleteAll(areaRepository.findAllByHouseholdOrderByName(household));
         agentTokenRepository.deleteAll(agentTokenRepository.findAllByHouseholdOrderByCreatedAt(household));
+        conversations.deleteAll(conversations.findAllByOwnerOrderByUpdatedAtDesc(alex));
         appUserRepository.delete(alex);
         familyGroupRepository.delete(household);
     }
@@ -213,6 +220,56 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
         String membersTodo = todos.add(household.getUuid(), new TodoInput("Call Aviva", null, null, null, null,
                 null, null, null, null), Actor.member(alex)).id().toString();
         assertThat(agent.callTool("close_todo", Map.of("id", membersTodo, "basis", "an email")).isError()).isTrue();
+    }
+
+    @Test
+    void theAgentChangesAndClosesAMembersTodoOnlyWhileTheMemberAsks() {
+        String todo = addMembersTodo("Call Aviva");
+        Map<String, Object> change = Map.of("id", todo, "title", "Call Admiral", "assignee", "alex");
+        Map<String, Object> close = Map.of("id", todo, "because", "NOT_NEEDED", "basis", "Alex said so");
+
+        assertThat(agent.callTool("change_todo", change).isError()).as("nobody asks").isTrue();
+        alexWaitsForAReply(ChatTask.DISCOVERY);
+        assertThat(agent.callTool("change_todo", change).isError()).as("a task that the server started").isTrue();
+        assertThat(agent.callTool("close_todo", close).isError()).as("a task that the server started").isTrue();
+
+        alexWaitsForAReply(null);
+        JsonNode changed = agent.call("change_todo", change);
+        assertThat(changed.get("title").asText()).isEqualTo("Call Admiral");
+        assertThat(changed.at("/assignee/name").asText()).isEqualTo("Alex");
+        assertThat(agent.call("close_todo", close).get("closedBecause").asText()).isEqualTo("NOT_NEEDED");
+    }
+
+    @Test
+    void theAgentChangesADatesTodoAtItsItem() {
+        agent.call("save_vehicle", Map.of("name", "VW Golf", "motDue", LocalDate.now().plusDays(10).toString()));
+        String mot = agent.call("list_todos", Map.of()).at("/0/id").asText();
+        alexWaitsForAReply(null);
+
+        assertThat(McpTestClient.textOf(agent.callTool("change_todo",
+                Map.of("id", mot, "dueOn", LocalDate.now().plusDays(20).toString()))))
+                .contains("Change the date of the car");
+    }
+
+    @Test
+    void anUnknownAssigneeGivesTheAgentTheMembersNames() {
+        String todo = addMembersTodo("Call Aviva");
+        alexWaitsForAReply(null);
+
+        assertThat(McpTestClient.textOf(agent.callTool("change_todo", Map.of("id", todo, "assignee", "Robin"))))
+                .isEqualTo("assignee must be 'anyone' or one of: Alex.");
+    }
+
+    private String addMembersTodo(String title) {
+        return todos.add(household.getUuid(), new TodoInput(title, null, null, null, null, null, null, null, null),
+                Actor.member(alex)).id().toString();
+    }
+
+    private void alexWaitsForAReply(ChatTask task) {
+        ChatConversation chat = new ChatConversation(alex, null, task);
+        chat.addMemberMessage("Please change it");
+        chat.addPendingAgentReply();
+        conversations.save(chat);
     }
 
     @Test

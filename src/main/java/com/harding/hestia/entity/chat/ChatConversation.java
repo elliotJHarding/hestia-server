@@ -1,5 +1,6 @@
 package com.harding.hestia.entity.chat;
 
+import com.harding.hestia.entity.area.Todo;
 import com.harding.hestia.entity.user.AppUser;
 import jakarta.persistence.*;
 
@@ -30,6 +31,9 @@ public class ChatConversation {
 
     private String title;
 
+    /** The todo that the chat is about. Null for none. Not a link: a member can delete the todo and keep the chat. */
+    private UUID todoId;
+
     /** Null for a chat that the member started. */
     @Enumerated(EnumType.STRING)
     private ChatTask task;
@@ -53,6 +57,14 @@ public class ChatConversation {
         this.area = area;
         this.task = task;
         this.updatedAt = Instant.now();
+    }
+
+    /** A chat about one todo has the todo's title. */
+    public static ChatConversation about(Todo todo, AppUser owner) {
+        ChatConversation conversation = new ChatConversation(owner, null);
+        conversation.todoId = todo.getId();
+        conversation.title = todo.getTitle();
+        return conversation;
     }
 
     public ChatMessage addMemberMessage(String text) {
@@ -89,6 +101,7 @@ public class ChatConversation {
     public AppUser getOwner() { return owner; }
     public String getArea() { return area; }
     public String getTitle() { return title; }
+    public UUID getTodoId() { return todoId; }
     public ChatTask getTask() { return task; }
     public Instant getUpdatedAt() { return updatedAt; }
     public List<ChatMessage> getMessages() { return messages; }

@@ -1,6 +1,7 @@
 package com.harding.hestia.dto.area;
 
 import com.harding.hestia.entity.area.*;
+import com.harding.hestia.entity.user.AppUser;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -117,7 +118,33 @@ public final class AreaDtos {
     public record TodoView(UUID id, String title, String notes, TodoKind kind, LocalDate dueOn, BigDecimal amount,
                            UUID vehicleId, UUID policyId, UUID houseItemId, UUID billId, TodoOrigin origin,
                            String basis, LocalDate createdOn, LocalDate closedOn, Todo.Closed closedBecause,
-                           String closedBy, Source lastChange) {
+                           String closedBy, Source lastChange, Assignee assignee) {
+    }
+
+    /** The member who does a todo. */
+    public record Assignee(Long id, String name) {
+
+        public static Assignee of(AppUser member) {
+            return member == null ? null : new Assignee(member.getId(), member.shortName());
+        }
+    }
+
+    /** memberId is null for anyone. */
+    public record AssigneeInput(Long memberId) {
+    }
+
+    /**
+     * What a member asked the agent to change on a todo. A field that is left out stays. assignee is a member's
+     * name, or "anyone".
+     */
+    public record AgentTodoChange(String title, String notes, LocalDate dueOn, BigDecimal amount, String assignee) {
+    }
+
+    public record MemberView(Long id, String name, boolean you) {
+
+        public static MemberView of(AppUser member, AppUser caller) {
+            return new MemberView(member.getId(), member.shortName(), member.getId().equals(caller.getId()));
+        }
     }
 
     /** A member's PUT replaces every field. The agent's save keeps the fields it leaves out, and fills only empty ones. */
