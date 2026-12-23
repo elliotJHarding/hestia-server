@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Small builders for the JSON Schema of tool inputs. */
 final class McpSchemas {
@@ -77,6 +78,13 @@ final class McpSchemas {
 
     static Map<String, Object> array(String description, Map<String, Object> items) {
         return Map.of("type", "array", "items", items, "description", description);
+    }
+
+    /** The dates that a save empties. The server's rules on a member's dates still apply. */
+    static Map<String, Object> clear(Set<String> dates) {
+        return array("The dates to empty, by field name. Use it when a date is wrong and you do not know the right "
+                + "one. A date that you only leave out, or send as null, keeps its value.",
+                oneOf("A date field.", dates.stream().sorted().toArray(String[]::new)));
     }
 
     /** An array of objects that have the given properties. */

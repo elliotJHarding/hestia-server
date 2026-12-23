@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.harding.hestia.service.area.Fields.*;
@@ -24,6 +25,9 @@ import static com.harding.hestia.service.area.Fields.*;
 /** The House area's items: safety checks that repeat, appliances and tradespeople. */
 @Service
 public class HouseItemService {
+
+    /** The dates that the agent can empty by name. */
+    public static final Set<String> CLEARABLE_DATES = Set.of("dueOn");
 
     private static final Logger log = LoggerFactory.getLogger(HouseItemService.class);
 
@@ -59,6 +63,15 @@ public class HouseItemService {
      */
     @Transactional
     public HouseItemView save(UUID householdId, UUID id, HouseItemInput input, Actor actor) {
+        return save(householdId, id, input, Set.of(), actor);
+    }
+
+    /**
+     * @param clear the dates to empty when input leaves them out, from {@link #CLEARABLE_DATES}. Why by name: the
+     *              agent often sends null for a field that it does not use, so null cannot mean "empty this".
+     */
+    @Transactional
+    public HouseItemView save(UUID householdId, UUID id, HouseItemInput input, Set<String> clear, Actor actor) {
         FamilyGroup household = households.get(householdId);
         HouseItemInput given = withDueOnWorkedOut(required("house item", input), actor);
         HouseItem item;
@@ -68,7 +81,7 @@ public class HouseItemService {
         } else {
             Optional<HouseItem> sameName = withKindAndName(household, given.kind(), given.name());
             item = sameName.orElseGet(() -> new HouseItem(household));
-            apply(item, sameName.map(existing -> keepingWhatIsLeftOut(given, existing)).orElse(given), actor);
+            apply(item, sameName.map(existing -> keepingWhatIsLeftOut(given, existing, clear)).orElse(given), actor);
         }
         item.setLastChange(actor.changeNow());
         HouseItem saved = itemRepository.save(item);
@@ -98,13 +111,13 @@ public class HouseItemService {
                 .findFirst();
     }
 
-    private static HouseItemInput keepingWhatIsLeftOut(HouseItemInput input, HouseItem kept) {
+    private static HouseItemInput keepingWhatIsLeftOut(HouseItemInput input, HouseItem kept, Set<String> clear) {
         return new HouseItemInput(
                 orKept(input.kind(), kept.getKind()),
                 orKept(input.name(), kept.getName()),
                 orKept(input.detail(), kept.getDetail()),
                 orKept(input.lastDone(), kept.getLastDone()),
-                orKept(input.dueOn(), kept.getDueOn()),
+                orKept("dueOn", input.dueOn(), kept.getDueOn(), clear),
                 input.dueOn() != null ? input.dueOnSource() : kept.getDueOnSource(),
                 input.dueOn() != null ? input.dueOnBasis() : kept.getDueOnBasis(),
                 orKept(input.everyMonths(), kept.getEveryMonths()),

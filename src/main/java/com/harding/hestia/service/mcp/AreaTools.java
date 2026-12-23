@@ -107,14 +107,16 @@ public class AreaTools implements McpToolSet {
                                 + "already has, it changes that car, and the fields you leave out keep their values.",
                         vehicleProperties(), List.of("name"),
                         (household, args) -> vehicles.save(household, args.uuid("id"),
-                                args.as(VehicleInput.class, "id"), Actor.AGENT)),
+                                args.as(VehicleInput.class, "id", "clear"),
+                                args.names("clear", VehicleService.CLEARABLE_DATES), Actor.AGENT)),
                 mcpTools.record("save_insurance_policy",
                         "Adds a policy to the Insurance area, or with id, changes one. The change shows in the app at once."
                                 + REPLACES_EVERY_FIELD + " With no id and a policyNumber that the household "
                                 + "already has, it changes that policy, and the fields you leave out keep their values.",
                         policyProperties(), List.of("kind", "name"),
                         (household, args) -> policies.save(household, args.uuid("id"),
-                                args.as(PolicyInput.class, "id"), Actor.AGENT)),
+                                args.as(PolicyInput.class, "id", "clear"),
+                                args.names("clear", InsurancePolicyService.CLEARABLE_DATES), Actor.AGENT)),
                 mcpTools.record("create_area",
                         "Makes a new area in the Hestia app, for a part of household life that no area covers, "
                                 + "with a dashboard that you design from blocks. Check list_areas first.",
@@ -157,6 +159,7 @@ public class AreaTools implements McpToolSet {
 
     private static Map<String, Object> vehicleProperties() {
         return Map.ofEntries(
+                entry("clear", McpSchemas.clear(VehicleService.CLEARABLE_DATES)),
                 entry("id", id("The vehicle's id from list_vehicles. Leave out to add a car.")),
                 entry("name", string("Make and model, like 'VW Golf'.")),
                 entry("registration", string("The number plate.")),
@@ -199,6 +202,7 @@ public class AreaTools implements McpToolSet {
 
     private static Map<String, Object> policyProperties() {
         return Map.ofEntries(
+                entry("clear", McpSchemas.clear(InsurancePolicyService.CLEARABLE_DATES)),
                 entry("id", id("The policy's id from list_insurance_policies. Leave out to add a policy.")),
                 entry("kind", oneOf("What the policy covers.", PolicyKind.values())),
                 entry("name", string("A short name, like 'Golf car insurance'.")),

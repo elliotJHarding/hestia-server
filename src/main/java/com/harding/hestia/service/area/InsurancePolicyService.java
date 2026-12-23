@@ -28,6 +28,9 @@ import static com.harding.hestia.service.area.Fields.*;
 @Service
 public class InsurancePolicyService {
 
+    /** The dates that the agent can empty by name. */
+    public static final Set<String> CLEARABLE_DATES = Set.of("renewalDate");
+
     private static final Logger log = LoggerFactory.getLogger(InsurancePolicyService.class);
 
     private static final Comparator<InsurancePolicy> BY_RENEWAL = Comparator
@@ -66,6 +69,15 @@ public class InsurancePolicyService {
      */
     @Transactional
     public PolicyView save(UUID householdId, UUID id, PolicyInput input, Actor actor) {
+        return save(householdId, id, input, Set.of(), actor);
+    }
+
+    /**
+     * @param clear the dates to empty when input leaves them out, from {@link #CLEARABLE_DATES}. Why by name: the
+     *              agent often sends null for a field that it does not use, so null cannot mean "empty this".
+     */
+    @Transactional
+    public PolicyView save(UUID householdId, UUID id, PolicyInput input, Set<String> clear, Actor actor) {
         FamilyGroup household = households.get(householdId);
         PolicyInput given = required("policy", input);
         InsurancePolicy policy;
@@ -75,7 +87,7 @@ public class InsurancePolicyService {
         } else {
             Optional<InsurancePolicy> samePolicyNumber = withPolicyNumber(household, given.policyNumber());
             policy = samePolicyNumber.orElseGet(() -> new InsurancePolicy(household));
-            apply(household, policy, samePolicyNumber.map(existing -> keepingWhatIsLeftOut(given, existing)).orElse(given), actor);
+            apply(household, policy, samePolicyNumber.map(existing -> keepingWhatIsLeftOut(given, existing, clear)).orElse(given), actor);
         }
         policy.setLastChange(actor.changeNow());
         InsurancePolicy saved = policyRepository.save(policy);
@@ -98,7 +110,7 @@ public class InsurancePolicyService {
                 .findFirst();
     }
 
-    private static PolicyInput keepingWhatIsLeftOut(PolicyInput input, InsurancePolicy kept) {
+    private static PolicyInput keepingWhatIsLeftOut(PolicyInput input, InsurancePolicy kept, Set<String> clear) {
         return new PolicyInput(
                 orKept(input.kind(), kept.getKind()),
                 orKept(input.name(), kept.getName()),
@@ -106,7 +118,7 @@ public class InsurancePolicyService {
                 orKept(input.policyNumber(), kept.getPolicyNumber()),
                 orKept(input.vehicleId(), kept.getVehicle() == null ? null : kept.getVehicle().getId()),
                 orKept(input.coverSummary(), kept.getCoverSummary()),
-                orKept(input.renewalDate(), kept.getRenewalDate()),
+                orKept("renewalDate", input.renewalDate(), kept.getRenewalDate(), clear),
                 input.renewalDate() != null ? input.renewalDateSource() : kept.getRenewalDateSource(),
                 input.renewalDate() != null ? input.renewalDateBasis() : kept.getRenewalDateBasis(),
                 orKept(input.status(), kept.getStatus()),

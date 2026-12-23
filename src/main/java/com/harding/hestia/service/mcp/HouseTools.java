@@ -62,7 +62,8 @@ public class HouseTools implements McpToolSet {
                                 + "already has, it changes that item, and the fields you leave out keep their values.",
                         itemProperties(), List.of("kind", "name"),
                         (household, args) -> items.save(household, args.uuid("id"),
-                                args.as(HouseItemInput.class, "id"), Actor.AGENT)));
+                                args.as(HouseItemInput.class, "id", "clear"),
+                                args.names("clear", HouseItemService.CLEARABLE_DATES), Actor.AGENT)));
     }
 
     private static Map<String, Object> houseProperties() {
@@ -90,6 +91,7 @@ public class HouseTools implements McpToolSet {
 
     private static Map<String, Object> itemProperties() {
         return Map.ofEntries(
+                entry("clear", McpSchemas.clear(HouseItemService.CLEARABLE_DATES)),
                 entry("id", id("The item's id from list_house_items. Leave out to add an item.")),
                 entry("kind", oneOf("CHECK: a safety check that repeats. APPLIANCE: a thing the household owns, with "
                         + "its warranty. CONTACT: a tradesperson the household used.", HouseItemKind.values())),

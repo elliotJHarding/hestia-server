@@ -5,8 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** The arguments of one tool call. A bad argument is an IllegalArgumentException, which the agent reads as a tool error. */
 public final class ToolArguments {
@@ -54,6 +58,18 @@ public final class ToolArguments {
     public String string(String name) {
         Object value = values.get(name);
         return value == null || value.toString().isBlank() ? null : value.toString();
+    }
+
+    /** The names in a list argument, each one of allowed. Empty when the argument is left out. */
+    public Set<String> names(String name, Set<String> allowed) {
+        Object value = values.get(name);
+        if (value == null) {
+            return Set.of();
+        }
+        if (value instanceof List<?> list && list.stream().allMatch(item -> item instanceof String text && allowed.contains(text))) {
+            return list.stream().map(String.class::cast).collect(Collectors.toUnmodifiableSet());
+        }
+        throw new IllegalArgumentException("%s must be a list of: %s.".formatted(name, String.join(", ", new TreeSet<>(allowed))));
     }
 
     /** The arguments as one object, without the named arguments. */

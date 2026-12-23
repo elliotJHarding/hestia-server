@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -84,6 +85,11 @@ final class Fields {
     /** The value, or kept when the value is left out. */
     static <T> T orKept(T value, T kept) {
         return value != null ? value : kept;
+    }
+
+    /** As {@link #orKept(Object, Object)}, but a field that clear names becomes empty when the value is left out. */
+    static <T> T orKept(String field, T value, T kept, Set<String> clear) {
+        return clear.contains(field) ? value : orKept(value, kept);
     }
 
     /**

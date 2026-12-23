@@ -36,6 +36,7 @@ A contract end that is near makes its own todo: 180 days before for a mortgage, 
 
 ## Saving
 
-- Leave out the id: the server matches a known account number, and keeps the fields that you leave out.
+- When the bill has an account number, leave out the id: the server matches the number, and keeps the fields that you leave out.
+- With no account number, the server cannot match the bill. To change it, give its id from `hestia__list_bills` and send every field again. Without the id, you add the bill twice.
 - A date that a member set cannot change. Leave it out, and tell the member what you found.
 - Money in pounds. Gas in cubic metres (1 cubic foot = 0.0283 cubic metres).

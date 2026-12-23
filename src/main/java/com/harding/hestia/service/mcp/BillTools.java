@@ -54,7 +54,8 @@ public class BillTools implements McpToolSet {
                                 + "already has, it changes that bill, and the fields you leave out keep their values.",
                         billProperties(), List.of("kind", "name"),
                         (household, args) -> bills.save(household, args.uuid("id"),
-                                args.as(BillInput.class, "id"), Actor.AGENT)),
+                                args.as(BillInput.class, "id", "clear"),
+                                args.names("clear", BillService.CLEARABLE_DATES), Actor.AGENT)),
                 mcpTools.record("add_meter_reading",
                         "Adds a meter reading from the supplier's email to an ENERGY or WATER bill. It shows as by "
                                 + "the provider.",
@@ -72,6 +73,7 @@ public class BillTools implements McpToolSet {
 
     private static Map<String, Object> billProperties() {
         return Map.ofEntries(
+                entry("clear", McpSchemas.clear(BillService.CLEARABLE_DATES)),
                 entry("id", id("The bill's id from list_bills. Leave out to add a bill.")),
                 entry("kind", oneOf("What the bill is for.", BillKind.values())),
                 entry("name", string("A short name, like 'Gas and electricity'.")),

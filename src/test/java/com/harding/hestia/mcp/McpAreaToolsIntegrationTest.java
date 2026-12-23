@@ -41,6 +41,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 
 import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -296,6 +297,82 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
         assertThat(car.get("motDue").asText()).isEqualTo("2027-06-25");
         assertThat(car.get("motDueSource").asText()).isEqualTo("MEMBER");
         assertThat(car.get("colour").asText()).isEqualTo("Blue");
+    }
+
+    @Test
+    void theAgentEmptiesAWrongDateByNameAndItsTodoCloses() {
+        agent.call("save_vehicle", Map.of("name", "VW Golf", "registration", "AB12CDE", "colour", "Blue",
+                "serviceDue", "2025-10-14", "serviceDueBasis", "Garage email, 16 Sep 2025"));
+        assertThat(openTodoTitles()).containsExactly("Book a service");
+
+        JsonNode car = agent.call("save_vehicle",
+                Map.of("name", "VW Golf", "registration", "AB12CDE", "clear", List.of("serviceDue")));
+
+        assertThat(car.get("serviceDue").isNull()).isTrue();
+        assertThat(car.get("serviceDueSource").isNull()).isTrue();
+        assertThat(car.get("serviceDueBasis").isNull()).isTrue();
+        assertThat(car.at("/statuses/service/state").asText()).isEqualTo("UNKNOWN");
+        assertThat(car.get("colour").asText()).as("a field that the agent leaves out").isEqualTo("Blue");
+        assertThat(openTodoTitles()).isEmpty();
+    }
+
+    @Test
+    void aDateThatTheAgentSendsAsNullKeepsItsValue() {
+        agent.call("save_vehicle", Map.of("name", "VW Golf", "registration", "AB12CDE", "serviceDue", "2027-10-14"));
+        Map<String, Object> withNull = new HashMap<>(Map.of("name", "VW Golf", "registration", "AB12CDE"));
+        withNull.put("serviceDue", null);
+
+        JsonNode car = agent.call("save_vehicle", withNull);
+
+        assertThat(car.get("serviceDue").asText()).isEqualTo("2027-10-14");
+    }
+
+    @Test
+    void theAgentCannotEmptyAMembersDateOrAnotherField() {
+        vehicles.save(household.getUuid(), null, new VehicleInputBuilder().name("VW Golf").registration("AB12CDE")
+                .motDue(LocalDate.of(2027, 6, 25)).build(), Actor.member(alex));
+
+        CallToolResult membersDate = agent.callTool("save_vehicle",
+                Map.of("name", "VW Golf", "registration", "AB12CDE", "clear", List.of("motDue")));
+        CallToolResult notADate = agent.callTool("save_vehicle",
+                Map.of("name", "VW Golf", "registration", "AB12CDE", "clear", List.of("notes")));
+
+        assertThat(McpTestClient.textOf(membersDate)).startsWith("motDue was set by a member, so you cannot change it.");
+        assertThat(notADate.isError()).isTrue();
+        assertThat(agent.call("list_vehicles", Map.of()).get(0).get("motDue").asText()).isEqualTo("2027-06-25");
+    }
+
+    @Test
+    void theAgentEmptiesTheDateOfAPolicyABillAndAHouseItem() {
+        String date = LocalDate.now().plusDays(200).toString();
+        List<DatedItem> items = List.of(
+                new DatedItem("save_insurance_policy", "renewalDate", Map.of("kind", "HOME", "name", "Home insurance", "policyNumber", "P1")),
+                new DatedItem("save_bill", "contractEndsOn", Map.of("kind", "BROADBAND", "name", "Broadband", "accountNumber", "B1")),
+                new DatedItem("save_house_item", "dueOn", Map.of("kind", "CHECK", "name", "Boiler service")));
+
+        for (DatedItem item : items) {
+            agent.call(item.tool(), item.with(item.dateField(), date));
+
+            JsonNode cleared = agent.call(item.tool(), item.with("clear", List.of(item.dateField())));
+
+            assertThat(cleared.get(item.dateField()).isNull()).as(item.tool()).isTrue();
+        }
+    }
+
+    private record DatedItem(String tool, String dateField, Map<String, Object> fields) {
+
+        Map<String, Object> with(String field, Object value) {
+            Map<String, Object> all = new HashMap<>(fields);
+            all.put(field, value);
+            return all;
+        }
+    }
+
+    private List<String> openTodoTitles() {
+        return StreamSupport.stream(agent.call("list_todos", Map.of()).spliterator(), false)
+                .filter(todo -> todo.get("closedOn").isNull())
+                .map(todo -> todo.get("title").asText())
+                .toList();
     }
 
     @Test

@@ -6,6 +6,7 @@ Before you work on one of these topics, read its guide with `hestia__guide`: `ca
 
 Rules:
 - A member's fact wins. Never change a date or a number that a member set. Tell the member what you found.
+- When a member says that a date is wrong and gives no new one, empty it: give the date's field name in `clear`. Null does not empty a field. Write in `notes` what the member said and the day, and do not save the old date from an email again.
 - Save facts in their fields, not only in notes. Give each date its source and basis.
 - Use kilometres, square metres and pounds.
 

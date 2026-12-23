@@ -35,6 +35,9 @@ import static com.harding.hestia.service.area.Fields.*;
 @Service
 public class VehicleService {
 
+    /** The dates that the agent can empty by name. */
+    public static final Set<String> CLEARABLE_DATES = Set.of("motDue", "serviceDue", "roadTaxDue");
+
     private static final Logger log = LoggerFactory.getLogger(VehicleService.class);
 
     private final VehicleRepository vehicleRepository;
@@ -72,6 +75,15 @@ public class VehicleService {
      */
     @Transactional
     public VehicleView save(UUID householdId, UUID id, VehicleInput input, Actor actor) {
+        return save(householdId, id, input, Set.of(), actor);
+    }
+
+    /**
+     * @param clear the dates to empty when input leaves them out, from {@link #CLEARABLE_DATES}. Why by name: the
+     *              agent often sends null for a field that it does not use, so null cannot mean "empty this".
+     */
+    @Transactional
+    public VehicleView save(UUID householdId, UUID id, VehicleInput input, Set<String> clear, Actor actor) {
         FamilyGroup household = households.get(householdId);
         VehicleInput given = required("vehicle", input);
         Vehicle vehicle;
@@ -81,7 +93,7 @@ public class VehicleService {
         } else {
             Optional<Vehicle> sameRegistration = withRegistration(household, given.registration());
             vehicle = sameRegistration.orElseGet(() -> new Vehicle(household));
-            apply(vehicle, sameRegistration.map(existing -> keepingWhatIsLeftOut(given, existing)).orElse(given), actor);
+            apply(vehicle, sameRegistration.map(existing -> keepingWhatIsLeftOut(given, existing, clear)).orElse(given), actor);
         }
         vehicle.setLastChange(actor.changeNow());
         Vehicle saved = vehicleRepository.save(vehicle);
@@ -122,7 +134,7 @@ public class VehicleService {
                 .findFirst();
     }
 
-    private static VehicleInput keepingWhatIsLeftOut(VehicleInput input, Vehicle kept) {
+    private static VehicleInput keepingWhatIsLeftOut(VehicleInput input, Vehicle kept, Set<String> clear) {
         return new VehicleInput(
                 orKept(input.name(), kept.getName()),
                 orKept(input.registration(), kept.getRegistration()),
@@ -132,16 +144,16 @@ public class VehicleService {
                 orKept(input.fuel(), kept.getFuel()),
                 orKept(input.mileageKm(), kept.getMileageKm()),
                 orKept(input.mileageOn(), kept.getMileageOn()),
-                orKept(input.motDue(), kept.getMotDue()),
+                orKept("motDue", input.motDue(), kept.getMotDue(), clear),
                 input.motDue() != null ? input.motDueSource() : kept.getMotDueSource(),
                 input.motDue() != null ? input.motDueBasis() : kept.getMotDueBasis(),
                 orKept(input.motAdvisories(), kept.getMotAdvisories()),
-                orKept(input.serviceDue(), kept.getServiceDue()),
+                orKept("serviceDue", input.serviceDue(), kept.getServiceDue(), clear),
                 input.serviceDue() != null ? input.serviceDueSource() : kept.getServiceDueSource(),
                 input.serviceDue() != null ? input.serviceDueBasis() : kept.getServiceDueBasis(),
                 orKept(input.serviceDueKm(), kept.getServiceDueKm()),
                 orKept(input.lastService(), kept.getLastService()),
-                orKept(input.roadTaxDue(), kept.getRoadTaxDue()),
+                orKept("roadTaxDue", input.roadTaxDue(), kept.getRoadTaxDue(), clear),
                 input.roadTaxDue() != null ? input.roadTaxDueSource() : kept.getRoadTaxDueSource(),
                 input.roadTaxDue() != null ? input.roadTaxDueBasis() : kept.getRoadTaxDueBasis(),
                 orKept(input.roadTaxYearly(), kept.getRoadTaxYearly()),

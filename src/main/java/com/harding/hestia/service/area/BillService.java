@@ -33,6 +33,9 @@ import static com.harding.hestia.service.area.Fields.*;
 @Service
 public class BillService {
 
+    /** The dates that the agent can empty by name. */
+    public static final Set<String> CLEARABLE_DATES = Set.of("contractEndsOn");
+
     private static final Logger log = LoggerFactory.getLogger(BillService.class);
 
     private static final Comparator<Bill> BY_KIND_THEN_NAME = Comparator
@@ -74,6 +77,15 @@ public class BillService {
      */
     @Transactional
     public BillView save(UUID householdId, UUID id, BillInput input, Actor actor) {
+        return save(householdId, id, input, Set.of(), actor);
+    }
+
+    /**
+     * @param clear the dates to empty when input leaves them out, from {@link #CLEARABLE_DATES}. Why by name: the
+     *              agent often sends null for a field that it does not use, so null cannot mean "empty this".
+     */
+    @Transactional
+    public BillView save(UUID householdId, UUID id, BillInput input, Set<String> clear, Actor actor) {
         FamilyGroup household = households.get(householdId);
         BillInput given = required("bill", input);
         Bill bill;
@@ -83,7 +95,7 @@ public class BillService {
         } else {
             Optional<Bill> sameAccount = withAccountNumber(household, given.accountNumber());
             bill = sameAccount.orElseGet(() -> new Bill(household));
-            apply(bill, sameAccount.map(existing -> keepingWhatIsLeftOut(given, existing)).orElse(given), actor);
+            apply(bill, sameAccount.map(existing -> keepingWhatIsLeftOut(given, existing, clear)).orElse(given), actor);
         }
         LocalDate today = LocalDate.now();
         bill.applyNewAmount(today);
@@ -159,7 +171,7 @@ public class BillService {
                 .findFirst();
     }
 
-    private static BillInput keepingWhatIsLeftOut(BillInput input, Bill kept) {
+    private static BillInput keepingWhatIsLeftOut(BillInput input, Bill kept, Set<String> clear) {
         return new BillInput(
                 orKept(input.kind(), kept.getKind()),
                 orKept(input.name(), kept.getName()),
@@ -171,7 +183,7 @@ public class BillService {
                 orKept(input.paymentDay(), kept.getPaymentDay()),
                 orKept(input.paymentMonth(), kept.getPaymentMonth()),
                 orKept(input.paymentMethod(), kept.getPaymentMethod()),
-                orKept(input.contractEndsOn(), kept.getContractEndsOn()),
+                orKept("contractEndsOn", input.contractEndsOn(), kept.getContractEndsOn(), clear),
                 input.contractEndsOn() != null ? input.contractEndsOnSource() : kept.getContractEndsOnSource(),
                 input.contractEndsOn() != null ? input.contractEndsOnBasis() : kept.getContractEndsOnBasis(),
                 orKept(input.newAmount(), kept.getNewAmount()),
