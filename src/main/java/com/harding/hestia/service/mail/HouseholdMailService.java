@@ -21,8 +21,10 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.NoSuchElementException;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 
 /**
  * The household agent's access to the connected inboxes of the household. Each search of an inbox,
@@ -43,6 +45,11 @@ public class HouseholdMailService {
     public record MailMessage(String id, String inbox, String from, String to, String subject, Instant date,
                               String text, List<Attachment> attachments) {
     }
+
+    public record AttachmentText(String messageId, String name, String text) {
+    }
+
+    static final int MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
     private final MailProvider mailProvider;
     private final MailConnectionRepository connectionRepository;
@@ -104,25 +111,72 @@ public class HouseholdMailService {
     public MailMessage read(UUID householdId, UUID agentTokenId, String id) {
         FamilyGroup household = households.get(householdId);
         MailId mailId = MailId.parse(id);
-        AppUser inbox = connectionRepository.findAllByMember_FamilyGroup(household).stream()
+        AppUser inbox = inboxOf(household, mailId);
+        requireBelowLimit(household, MailAccessKind.READ, readsPerHour);
+
+        Message message = fromGoogle(inbox, mailId, () -> mailProvider.read(inbox, mailId.messageId()));
+        accessRepository.save(MailAccess.read(inbox, agentTokenId, mailId.messageId(), message.subject()));
+        return new MailMessage(id, nameOf(inbox), message.from(), message.to(), message.subject(), message.date(),
+                message.text(), message.attachments());
+    }
+
+    /**
+     * The text of one PDF attachment. It counts as one read, also when the PDF gives no text.
+     *
+     * @throws IllegalArgumentException if the message has no such attachment, or Hestia cannot get text from it
+     */
+    public AttachmentText readAttachment(UUID householdId, UUID agentTokenId, String id, String name) {
+        FamilyGroup household = households.get(householdId);
+        MailId mailId = MailId.parse(id);
+        AppUser inbox = inboxOf(household, mailId);
+        requireBelowLimit(household, MailAccessKind.READ, readsPerHour);
+
+        Message message = fromGoogle(inbox, mailId, () -> mailProvider.read(inbox, mailId.messageId()));
+        requireReadable(attachmentOf(message, name));
+        byte[] pdf = fromGoogle(inbox, mailId, () -> mailProvider.download(inbox, mailId.messageId(), name));
+        accessRepository.save(MailAccess.read(inbox, agentTokenId, mailId.messageId(),
+                "%s, from: %s".formatted(name, message.subject())));
+        return new AttachmentText(id, name, PdfText.of(pdf));
+    }
+
+    private static Attachment attachmentOf(Message message, String name) {
+        return message.attachments().stream()
+                .filter(attachment -> attachment.name().equals(name))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("The message has no attachment '%s'. It has: %s."
+                        .formatted(name, message.attachments().stream().map(Attachment::name).toList())));
+    }
+
+    private static void requireReadable(Attachment attachment) {
+        boolean isPdf = "application/pdf".equalsIgnoreCase(attachment.mimeType())
+                || attachment.name().toLowerCase(Locale.ROOT).endsWith(".pdf");
+        if (!isPdf) {
+            throw new IllegalArgumentException("Hestia can read only PDF attachments, and '%s' is %s."
+                    .formatted(attachment.name(), attachment.mimeType()));
+        }
+        if (attachment.sizeBytes() > MAX_ATTACHMENT_BYTES) {
+            throw new IllegalArgumentException("'%s' is too large. Hestia reads attachments up to %d MB."
+                    .formatted(attachment.name(), MAX_ATTACHMENT_BYTES / (1024 * 1024)));
+        }
+    }
+
+    private AppUser inboxOf(FamilyGroup household, MailId mailId) {
+        return connectionRepository.findAllByMember_FamilyGroup(household).stream()
                 .map(MailConnection::getMember)
                 .filter(member -> member.getId().equals(mailId.memberId()))
                 .findFirst()
-                .orElseThrow(() -> new NoSuchElementException("No connected inbox in the household has the message " + id));
-        requireBelowLimit(household, MailAccessKind.READ, readsPerHour);
+                .orElseThrow(() -> new NoSuchElementException("No connected inbox in the household has the message " + mailId));
+    }
 
-        Message message;
+    private static <T> T fromGoogle(AppUser inbox, MailId mailId, Callable<T> call) {
         try {
-            message = mailProvider.read(inbox, mailId.messageId());
+            return call.call();
         } catch (MailLimitReachedException e) {
             throw e;
         } catch (Exception e) {
             log.warn("Could not read message {} of member {}", mailId.messageId(), inbox.getId(), e);
-            throw new NoSuchElementException("Google refused to give the message " + id);
+            throw new NoSuchElementException("Google refused to give the message " + mailId);
         }
-        accessRepository.save(MailAccess.read(inbox, agentTokenId, mailId.messageId(), message.subject()));
-        return new MailMessage(id, nameOf(inbox), message.from(), message.to(), message.subject(), message.date(),
-                message.text(), message.attachments());
     }
 
     /** True if the household can make this many more searches and reads in the coming hour. */

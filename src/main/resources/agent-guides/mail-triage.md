@@ -21,6 +21,7 @@ Leave the content of a member's work and private matters alone. A day that the m
 ## Steps
 
 1. Choose from the senders and subjects. Read each message that can matter. When a subject from a person, a school, a doctor or a service the household uses is not clear, read it.
+   When the text only points to a PDF attachment, such as a letter, a certificate or a bill, read that too with `hestia__read_attachment`. It counts as one read.
 2. Call `hestia__list_todos` before you add or close a todo.
 3. When an area holds the fact, save it there. Read the area's guide first, and list what the area already holds.
 4. When something happens at a known day or time, and a member confirmed or arranged it, add it to the calendar. Examples: a booked appointment, an engineer's visit, a school event. Read the guide `calendar` first, and give the message's id as `sourceEmailId`. When a newer message moves or cancels it, change that event. When you are not sure which calendar fits, or no calendar can be edited, add a todo with the day instead.

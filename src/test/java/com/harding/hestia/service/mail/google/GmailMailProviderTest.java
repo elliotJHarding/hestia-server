@@ -16,8 +16,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,8 +32,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
-/** Finds new mail through the real Gmail client, with Gmail's HTTP answers faked. */
-class GmailMailProviderNewMailTest {
+/** Finds new mail and downloads attachments through the real Gmail client, with Gmail's HTTP answers faked. */
+class GmailMailProviderTest {
 
     private static final Instant LAST_CHECK = Instant.ofEpochSecond(1_797_800_000);
 
@@ -123,6 +125,34 @@ class GmailMailProviderNewMailTest {
 
         assertThatThrownBy(() -> provider.newSince(alex, "100", LAST_CHECK))
                 .isInstanceOf(IOException.class).isNotInstanceOf(MailAccessLostException.class);
+    }
+
+    @Test
+    void downloadsAnAttachmentInsideANestedPart() throws IOException {
+        answers.put("/attachments/att-2", new Answer(200, "{\"data\": \"%s\"}".formatted(base64Url("schedule bytes"))));
+        messageWithAttachments();
+
+        assertThat(provider.download(alex, "aviva", "schedule.pdf")).asString().isEqualTo("schedule bytes");
+    }
+
+    @Test
+    void takesASmallAttachmentFromTheMessageItself() throws IOException {
+        messageWithAttachments();
+
+        assertThat(provider.download(alex, "aviva", "note.pdf")).asString().isEqualTo("note bytes");
+        assertThat(requests).noneMatch(url -> url.contains("/attachments/"));
+    }
+
+    private void messageWithAttachments() {
+        answers.put("/messages/aviva", new Answer(200, """
+                {"id": "aviva", "payload": {"filename": "", "parts": [
+                  {"filename": "note.pdf", "body": {"data": "%s"}},
+                  {"filename": "", "parts": [{"filename": "schedule.pdf", "body": {"attachmentId": "att-2", "size": 14}}]}]}}"""
+                .formatted(base64Url("note bytes"))));
+    }
+
+    private static String base64Url(String text) {
+        return Base64.getUrlEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
     }
 
     private void history(String newestPosition, String... records) {

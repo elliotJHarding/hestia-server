@@ -9,6 +9,7 @@ import com.google.api.services.gmail.model.HistoryMessageAdded;
 import com.google.api.services.gmail.model.ListHistoryResponse;
 import com.google.api.services.gmail.model.ListMessagesResponse;
 import com.google.api.services.gmail.model.MessagePart;
+import com.google.api.services.gmail.model.MessagePartBody;
 import com.google.api.services.gmail.model.MessagePartHeader;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.service.auth.google.GoogleAuthService;
@@ -18,6 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -99,6 +101,26 @@ public class GmailMailProvider implements MailProvider {
         return new Message(message.getId(), header(payload, "From"), header(payload, "To"),
                 header(payload, "Subject"), instantOf(message.getInternalDate()), MailText.of(textOf(payload)),
                 attachments);
+    }
+
+    @Override
+    public byte[] download(AppUser inbox, String messageId, String attachmentName) throws IOException {
+        Gmail gmail = googleAuthService.getGmailService(inbox);
+        var message = quota.call(quotaKey(inbox), GmailQuota.GET_FULL_UNITS, () -> gmail.users().messages()
+                .get(ME, messageId)
+                .setFormat("full")
+                .execute());
+        MessagePartBody body = parts(message.getPayload())
+                .filter(part -> attachmentName.equals(part.getFilename()) && part.getBody() != null)
+                .map(MessagePart::getBody)
+                .findFirst()
+                .orElseThrow(() -> new FileNotFoundException("Message %s has no attachment with that name".formatted(messageId)));
+        if (body.getAttachmentId() == null) {
+            return body.decodeData();
+        }
+        return quota.call(quotaKey(inbox), GmailQuota.GET_ATTACHMENT_UNITS, () -> gmail.users().messages().attachments()
+                .get(ME, messageId, body.getAttachmentId())
+                .execute()).decodeData();
     }
 
     @Override

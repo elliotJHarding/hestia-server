@@ -21,6 +21,7 @@ final class ToolCallLabels {
                     ? "Searching the inboxes"
                     : "Searching the inboxes for “%s”".formatted(shorten(args.string("query")));
             case "read_mail" -> "Reading an email";
+            case "read_attachment" -> "Reading an attachment";
             case "get_calendar_events", "list_calendars" -> "Checking the calendar";
             case "add_calendar_event" -> "Adding an event to the calendar";
             case "change_calendar_event", "cancel_calendar_event" -> "Checking an event";
@@ -46,6 +47,7 @@ final class ToolCallLabels {
             case "search_mail" -> mailSearch(args.string("query"), (MailSearch) result);
             case "guide" -> "Read its instructions";
             case "read_mail" -> "Read an email";
+            case "read_attachment" -> "Read an attachment";
             case "get_calendar_events" -> "Checked the calendar";
             case "list_calendars" -> "Looked at your calendars";
             case "save_calendar_note" -> "Noted what a calendar is for";

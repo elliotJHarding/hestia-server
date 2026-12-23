@@ -2,6 +2,7 @@ package com.harding.hestia.mcp;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.harding.hestia.base.BaseControllerTest;
+import com.harding.hestia.base.TestPdfs;
 import com.harding.hestia.entity.agent.AgentTokenClass;
 import com.harding.hestia.entity.mail.MailAccessKind;
 import com.harding.hestia.entity.mail.MailConnection;
@@ -38,6 +39,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
@@ -105,9 +108,9 @@ class McpMailToolsIntegrationTest extends BaseControllerTest {
 
     @Test
     void theMainTokenSearchesAndReadsButTheReaderTokenOnlyReads() {
-        assertThat(mainAgent.toolNames()).contains("search_mail", "read_mail");
+        assertThat(mainAgent.toolNames()).contains("search_mail", "read_mail", "read_attachment");
         assertThat(readerAgent.toolNames()).containsExactlyInAnyOrder(
-                "read_mail", "list_vehicles", "list_insurance_policies", "save_vehicle", "save_insurance_policy",
+                "read_mail", "read_attachment", "list_vehicles", "list_insurance_policies", "save_vehicle", "save_insurance_policy",
                 "list_todos", "add_todo", "close_todo");
     }
 
@@ -229,7 +232,65 @@ class McpMailToolsIntegrationTest extends BaseControllerTest {
                 .isEqualTo("The household used its 2 mail reads for this hour. Try again later.");
     }
 
+    // --- read_attachment
+
+    @Test
+    void readAttachmentGivesTheTextOfAPdfAndLogsItWithItsName() throws Exception {
+        samReceived(new Attachment("schedule.pdf", "application/octet-stream", 52_000));
+        given(mailProvider.download(inbox(sam), eq("s1"), eq("schedule.pdf"))).willReturn(TestPdfs.withText("Cover ends 8 January 2027"));
+
+        JsonNode attachment = mainAgent.call("read_attachment", Map.of("id", sam.getId() + ":s1", "name", "schedule.pdf"));
+
+        assertThat(attachment.get("text").asText()).isEqualTo("Cover ends 8 January 2027");
+        assertThat(accessRepository.findAllByInbox(sam)).singleElement().satisfies(access -> {
+            assertThat(access.getKind()).isEqualTo(MailAccessKind.READ);
+            assertThat(access.getDetail()).isEqualTo("schedule.pdf, from: Your car insurance renewal");
+            assertThat(access.getMessageId()).isEqualTo("s1");
+        });
+    }
+
+    @Test
+    void readAttachmentDownloadsOnlyAPdfOfTheMessageThatIsNotTooLarge() throws Exception {
+        samReceived(new Attachment("photo.jpg", "image/jpeg", 1_000), new Attachment("huge.pdf", "application/pdf", 11_000_000));
+
+        assertThat(refusalOf("photo.jpg")).isEqualTo("Hestia can read only PDF attachments, and 'photo.jpg' is image/jpeg.");
+        assertThat(refusalOf("huge.pdf")).isEqualTo("'huge.pdf' is too large. Hestia reads attachments up to 10 MB.");
+        assertThat(refusalOf("other.pdf")).isEqualTo("The message has no attachment 'other.pdf'. It has: [photo.jpg, huge.pdf].");
+        verify(mailProvider, never()).download(any(), any(), any());
+    }
+
+    @Test
+    void readAttachmentRefusesAMessageOfAnotherHousehold() {
+        CallToolResult refused = mainAgent.callTool("read_attachment",
+                Map.of("id", otherHouseholdMember.getId() + ":x1", "name", "schedule.pdf"));
+
+        assertThat(McpTestClient.textOf(refused))
+                .isEqualTo("No connected inbox in the household has the message " + otherHouseholdMember.getId() + ":x1");
+        verifyNoInteractions(mailProvider);
+    }
+
+    @Test
+    void readAttachmentCountsTowardsTheHourlyLimitOfReads() throws Exception {
+        samReceived(new Attachment("scan.pdf", "application/pdf", 1_000));
+        given(mailProvider.download(any(), any(), any())).willReturn(TestPdfs.withText(""));
+        assertThat(refusalOf("scan.pdf")).startsWith("The PDF holds no text.");
+        assertThat(refusalOf("scan.pdf")).startsWith("The PDF holds no text.");
+
+        assertThat(refusalOf("scan.pdf")).isEqualTo("The household used its 2 mail reads for this hour. Try again later.");
+    }
+
     // --- helpers
+
+    private void samReceived(Attachment... attachments) throws Exception {
+        given(mailProvider.read(inbox(sam), eq("s1"))).willReturn(new Message("s1", "Aviva <renewals@aviva.co.uk>", "sam@example.com",
+                "Your car insurance renewal", MONDAY, "Your schedule is attached.", List.of(attachments)));
+    }
+
+    private String refusalOf(String attachmentName) {
+        CallToolResult result = mainAgent.callTool("read_attachment", Map.of("id", sam.getId() + ":s1", "name", attachmentName));
+        assertThat(result.isError()).isTrue();
+        return McpTestClient.textOf(result);
+    }
 
     private AppUser connectedMember(String name, FamilyGroup memberHousehold) {
         String displayName = Character.toUpperCase(name.charAt(0)) + name.substring(1);

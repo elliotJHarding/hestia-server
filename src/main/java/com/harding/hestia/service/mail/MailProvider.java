@@ -16,6 +16,12 @@ public interface MailProvider {
     /** One whole message, with its text. */
     Message read(AppUser inbox, String messageId) throws IOException;
 
+    /**
+     * The bytes of one attachment of a message that {@link #read} gave. By name, because Gmail gives an attachment
+     * a new id each time.
+     */
+    byte[] download(AppUser inbox, String messageId, String attachmentName) throws IOException;
+
     /** The address of the inbox that a new, unsaved grant opens. */
     String addressOf(TokenResponse grant) throws IOException;
 

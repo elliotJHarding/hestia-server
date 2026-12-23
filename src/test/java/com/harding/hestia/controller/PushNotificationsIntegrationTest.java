@@ -16,6 +16,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,6 +24,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -145,8 +147,8 @@ class PushNotificationsIntegrationTest extends BaseControllerTest {
 
         chatWith(alex, "Hello");
 
-        verify(pushSender, timeout(PUSH_WAIT_MS)).send(any(), any());
-        assertThat(devices.findByToken(phone)).isEmpty();
+        await().atMost(Duration.ofMillis(PUSH_WAIT_MS))
+                .untilAsserted(() -> assertThat(devices.findByToken(phone)).isEmpty());
     }
 
     @Test

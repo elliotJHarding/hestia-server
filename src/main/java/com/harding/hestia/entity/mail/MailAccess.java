@@ -40,7 +40,7 @@ public class MailAccess {
     @Column(nullable = false, length = 10)
     private MailAccessKind kind;
 
-    /** The search query, or the subject of the message read. */
+    /** The search query, or the subject of the message read, after the name of the attachment if it was one. */
     @Column(length = MAX_DETAIL)
     private String detail;
 

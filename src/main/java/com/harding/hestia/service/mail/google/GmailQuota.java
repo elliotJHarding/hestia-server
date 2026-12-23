@@ -32,6 +32,7 @@ public class GmailQuota {
     public static final int LIST_UNITS = 5;
     public static final int GET_FULL_UNITS = 60;
     public static final int GET_METADATA_UNITS = 20;
+    public static final int GET_ATTACHMENT_UNITS = 20;
     public static final int HISTORY_UNITS = 2;
     public static final int PROFILE_UNITS = 1;
 

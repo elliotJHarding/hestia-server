@@ -99,7 +99,7 @@ class McpReadToolsIntegrationTest extends BaseControllerTest {
                 "get_house", "list_house_items", "save_house", "save_house_item",
                 "list_bills", "list_meter_readings", "save_bill", "add_meter_reading",
                 "list_missing_logos", "save_logo", "list_todos", "add_todo", "close_todo", "change_todo",
-                "list_questions", "ask_member", "search_mail", "read_mail");
+                "list_questions", "ask_member", "search_mail", "read_mail", "read_attachment");
     }
 
     @Test
