@@ -8,6 +8,7 @@ import com.harding.hestia.entity.chat.ChatTask;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.repository.VehiclePictureRepository;
 import com.harding.hestia.service.chat.ChatService;
+import com.harding.hestia.service.mcp.AgentGuides;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -34,13 +35,15 @@ public class VehiclePictureService {
     private final VehiclePictureRepository pictureRepository;
     private final Households households;
     private final ChatService chatService;
+    private final AgentGuides guides;
 
     public VehiclePictureService(VehicleService vehicles, VehiclePictureRepository pictureRepository,
-                                 Households households, ChatService chatService) {
+                                 Households households, ChatService chatService, AgentGuides guides) {
         this.vehicles = vehicles;
         this.pictureRepository = pictureRepository;
         this.households = households;
         this.chatService = chatService;
+        this.guides = guides;
     }
 
     /** Stores the agent's drawing, as Pictures makes it. */
@@ -67,8 +70,8 @@ public class VehiclePictureService {
             throw new IllegalArgumentException("Add the car's colour first: Hestia draws the car in its colour.");
         }
         return chatService.startTask(member, ChatTask.CAR_PICTURE, "Draw a picture of my " + car.name() + ".",
-                ("Car picture task: draw the car with id %s and attach the picture. Read hestia__guide topic "
-                        + "car-picture first, and follow it.").formatted(car.id()),
+                guides.forTask("Car picture task: draw the car with id %s and attach the picture. Follow the car-picture guide."
+                        .formatted(car.id()), "car-picture"),
                 MAX_DRAW_WAIT);
     }
 

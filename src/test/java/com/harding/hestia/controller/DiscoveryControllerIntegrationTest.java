@@ -87,7 +87,8 @@ class DiscoveryControllerIntegrationTest extends BaseControllerTest {
                 containsString("Discovery task for the Cars area (guide topic \"cars\")"),
                 containsString("Give search_mail member \"Sam\""),
                 containsString("Use at most 12 searches and 40 reads"),
-                containsString("Read hestia__guide topic discovery first")).matches(text)));
+                containsString("[Hestia guide: discovery]"),
+                containsString("[Hestia guide: cars]")).matches(text)));
     }
 
     @Test

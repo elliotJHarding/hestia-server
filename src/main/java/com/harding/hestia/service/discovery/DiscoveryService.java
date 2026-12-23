@@ -46,8 +46,7 @@ public class DiscoveryService {
 
     private static final String BRIEF = """
             Discovery task for the %1$s area (guide topic "%2$s"): fill it from %3$s's inbox. Give search_mail \
-            member "%3$s". Use at most %4$d searches and %5$d reads. Read hestia__guide topic discovery first, \
-            and follow it.""";
+            member "%3$s". Use at most %4$d searches and %5$d reads. Follow the discovery guide.""";
 
     private static final Logger log = LoggerFactory.getLogger(DiscoveryService.class);
 
@@ -135,7 +134,7 @@ public class DiscoveryService {
     private ChatConversation startStep(AppUser member, String area) {
         String memberName = member.getPublicDetails().getName();
         return chatService.startTask(member, ChatTask.DISCOVERY, area, SHOWN_TEXT.formatted(nameOf(area)),
-                BRIEF.formatted(nameOf(area), area, memberName, STEP_SEARCHES, STEP_READS),
+                guides.forTask(BRIEF.formatted(nameOf(area), area, memberName, STEP_SEARCHES, STEP_READS), "discovery", area),
                 Duration.ofSeconds(properties.getMaxDiscoveryWaitSeconds()));
     }
 

@@ -9,11 +9,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Hestia's instructions for the household agent, from resources/agent-guides. core goes to every agent prompt
- * (as the MCP server instructions, and through the OpenClaw plugin). The topics are playbooks that the agent
- * reads with the guide tool before it works on that topic.
+ * (as the MCP server instructions, and through the OpenClaw plugin). The topics are playbooks. A message to the
+ * agent starts with the guides that it needs, because a read with the guide tool costs a model step of some
+ * seconds. The agent reads any other topic with the tool.
  */
 @Component
 public class AgentGuides {
@@ -21,6 +25,11 @@ public class AgentGuides {
     public static final String CORE = "core";
     public static final List<String> TOPICS = List.of("cars", "insurance", "house", "bills", "car-picture",
             "house-picture", "discovery", "mail-triage", "calendar");
+
+    /** The topics that a member can ask about in any chat. The others are for tasks that Hestia starts. */
+    private static final List<String> CHAT_TOPICS = List.of("cars", "insurance", "house", "bills", "calendar");
+
+    private static final Pattern DISCOVERY_SECTION = Pattern.compile("\\n## Discovery\\n.*?(?=\\n## |\\z)", Pattern.DOTALL);
 
     private final Map<String, String> texts = new LinkedHashMap<>();
 
@@ -30,6 +39,10 @@ public class AgentGuides {
     }
 
     public record Guide(String topic, String text) {
+
+        private Guide withoutDiscovery() {
+            return new Guide(topic, DISCOVERY_SECTION.matcher(text).replaceFirst(""));
+        }
     }
 
     /** The guide for a topic, or core. */
@@ -39,6 +52,22 @@ public class AgentGuides {
             throw new IllegalArgumentException("topic must be one of " + String.join(", ", TOPICS) + ".");
         }
         return new Guide(topic, text);
+    }
+
+    /** The message of a task, after the guides that the task follows. */
+    public String forTask(String message, String... topics) {
+        return withGuides(message, Stream.of(topics).map(this::guide));
+    }
+
+    /** A member's first message in a chat, after the guide of the chat's area, or after all the chat guides. */
+    public String forChat(String message, String area) {
+        List<String> topics = area != null && CHAT_TOPICS.contains(area) ? List.of(area) : CHAT_TOPICS;
+        return withGuides(message, topics.stream().map(this::guide).map(Guide::withoutDiscovery));
+    }
+
+    private static String withGuides(String message, Stream<Guide> guides) {
+        return guides.map(guide -> "[Hestia guide: %s]%n%s%n[End of guide]%n%n".formatted(guide.topic(), guide.text().strip()))
+                .collect(Collectors.joining("", "", message));
     }
 
     /** An area that discovery fills: its guide has a "## Discovery" section. */

@@ -100,7 +100,7 @@ class AgentApiIntegrationTest extends AreaControllerTestBase {
 
         verify(chatService).startTask(argThat(member -> member.getId().equals(alex.getId())), eq(ChatTask.CAR_PICTURE),
                 eq("Draw a picture of my VW Golf."), argThat(brief -> brief.contains("draw the car with id " + golf)
-                        && brief.contains("Read hestia__guide topic car-picture first")), any());
+                        && brief.contains("[Hestia guide: car-picture]")), any());
     }
 
     @Test
@@ -190,7 +190,7 @@ class AgentApiIntegrationTest extends AreaControllerTestBase {
         putAs(sam, "/house", with(HOME, Map.of("postcode", "RG40 1AB")));
 
         verify(chatService, times(2)).startTask(any(), eq(ChatTask.HOUSE_PICTURE), eq("Draw a picture of our house."),
-                argThat(brief -> brief.contains("Read hestia__guide topic house-picture first")), any());
+                argThat(brief -> brief.contains("[Hestia guide: house-picture]")), any());
     }
 
     @Test

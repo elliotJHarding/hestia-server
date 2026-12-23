@@ -11,7 +11,7 @@ Discovery fills one area from one member's inbox, so that a new household does n
 
 ## Steps
 
-1. Read the area's guide. Follow its "Discovery" section.
+1. Follow the "Discovery" section of the area's guide.
 2. Save what you find, with the dates, sources and bases that the guide describes.
 3. Give the new providers their logos (see "Logos" in the core guide).
 4. Do not make areas.

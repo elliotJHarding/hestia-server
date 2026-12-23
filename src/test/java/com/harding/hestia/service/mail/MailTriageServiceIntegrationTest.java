@@ -62,7 +62,7 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
         awaitTriage(MailTriage.Status.DONE);
 
         assertThat(briefsSent()).singleElement().asString()
-                .contains("Member: Alex", "topic mail-triage", "at most 2 reads and 5 searches")
+                .contains("Member: Alex", "[Hestia guide: mail-triage]", "at most 2 reads and 5 searches")
                 .contains("\"id\":\"" + mailId("m1") + "\"", "\"subject\":\"About m2\"");
         mockMvc.perform(authenticatedGet("/mail/triages", alex))
                 .andExpect(jsonPath("$", hasSize(1)))

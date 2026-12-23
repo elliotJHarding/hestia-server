@@ -8,6 +8,7 @@ import com.harding.hestia.entity.chat.ChatTask;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.repository.HousePictureRepository;
 import com.harding.hestia.service.chat.ChatService;
+import com.harding.hestia.service.mcp.AgentGuides;
 import com.harding.hestia.service.maps.StreetViewClient;
 import com.harding.hestia.service.maps.StreetViewClient.Panorama;
 import org.slf4j.Logger;
@@ -45,14 +46,17 @@ public class HousePictureService {
     private final StreetViewClient streetView;
     private final Households households;
     private final ChatService chatService;
+    private final AgentGuides guides;
 
     public HousePictureService(HouseService houses, HousePictureRepository pictureRepository,
-                               StreetViewClient streetView, Households households, ChatService chatService) {
+                               StreetViewClient streetView, Households households, ChatService chatService,
+                               AgentGuides guides) {
         this.houses = houses;
         this.pictureRepository = pictureRepository;
         this.streetView = streetView;
         this.households = households;
         this.chatService = chatService;
+        this.guides = guides;
     }
 
     /**
@@ -91,8 +95,8 @@ public class HousePictureService {
             throw new IllegalArgumentException("Add the address first: Hestia draws the house from its Street View photo.");
         }
         return chatService.startTask(member, ChatTask.HOUSE_PICTURE, "Draw a picture of our house.",
-                "House picture task: draw the household's house and attach the picture. Read hestia__guide topic "
-                        + "house-picture first, and follow it.",
+                guides.forTask("House picture task: draw the household's house and attach the picture. Follow the "
+                        + "house-picture guide.", "house-picture"),
                 MAX_DRAW_WAIT);
     }
 

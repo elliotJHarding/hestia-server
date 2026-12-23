@@ -9,6 +9,7 @@ import com.harding.hestia.repository.MailConnectionRepository;
 import com.harding.hestia.service.auth.google.GoogleAuthService;
 import com.harding.hestia.service.chat.ChatService;
 import com.harding.hestia.service.mail.MailConnectionService;
+import com.harding.hestia.service.mcp.AgentGuides;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -25,22 +26,25 @@ public class CalendarConnectionService {
 
     private static final String SHOWN_TEXT = "Look at our calendars and work out what each one is for.";
     private static final String BRIEF = "Calendar task: work out what each of the household's calendars is for. "
-            + "Read hestia__guide topic calendar first, and follow its section \"The first look\".";
+            + "Follow the section \"The first look\" of the calendar guide.";
 
     private final GoogleAuthService googleAuthService;
     private final CalendarGateway gateway;
     private final HouseholdCalendars calendars;
     private final MailConnectionRepository mailConnections;
     private final ChatService chatService;
+    private final AgentGuides guides;
     private final AgentProperties properties;
 
     public CalendarConnectionService(GoogleAuthService googleAuthService, CalendarGateway gateway, HouseholdCalendars calendars,
-                                     MailConnectionRepository mailConnections, ChatService chatService, AgentProperties properties) {
+                                     MailConnectionRepository mailConnections, ChatService chatService,
+                                     AgentGuides guides, AgentProperties properties) {
         this.googleAuthService = googleAuthService;
         this.gateway = gateway;
         this.calendars = calendars;
         this.mailConnections = mailConnections;
         this.chatService = chatService;
+        this.guides = guides;
         this.properties = properties;
     }
 
@@ -74,7 +78,7 @@ public class CalendarConnectionService {
         boolean allKnown = calendars.find(member.getFamilyGroup().getUuid()).calendars().stream()
                 .allMatch(calendar -> calendar.note().isPresent());
         if (!allKnown) {
-            chatService.startTask(member, ChatTask.CALENDAR_LOOK, "calendar", SHOWN_TEXT, BRIEF,
+            chatService.startTask(member, ChatTask.CALENDAR_LOOK, "calendar", SHOWN_TEXT, guides.forTask(BRIEF, "calendar"),
                     Duration.ofSeconds(properties.getMaxDiscoveryWaitSeconds()));
         }
     }

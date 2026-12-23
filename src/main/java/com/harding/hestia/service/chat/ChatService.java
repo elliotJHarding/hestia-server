@@ -11,6 +11,7 @@ import com.harding.hestia.repository.ChatMessageRepository;
 import com.harding.hestia.repository.CustomAreaRepository;
 import com.harding.hestia.repository.TodoRepository;
 import com.harding.hestia.service.chat.AgentReplyWorker.AgentRequest;
+import com.harding.hestia.service.mcp.AgentGuides;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,7 @@ public class ChatService {
     private final AgentReplyWorker agentReplyWorker;
     private final CustomAreaRepository customAreaRepository;
     private final TodoRepository todoRepository;
+    private final AgentGuides guides;
     private final AgentProperties properties;
 
     public ChatService(ChatConversationRepository conversationRepository,
@@ -39,7 +41,9 @@ public class ChatService {
                        AgentReplyWorker agentReplyWorker,
                        CustomAreaRepository customAreaRepository,
                        TodoRepository todoRepository,
+                       AgentGuides guides,
                        AgentProperties properties) {
+        this.guides = guides;
         this.properties = properties;
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
@@ -89,7 +93,9 @@ public class ChatService {
      */
     @Transactional
     public ChatConversation send(AppUser member, UUID conversationId, String text) {
-        return send(member, conversationOf(member, conversationId), text, text,
+        ChatConversation conversation = conversationOf(member, conversationId);
+        String agentText = conversation.isUnknownToAgent() ? guides.forChat(text, conversation.getArea()) : text;
+        return send(member, conversation, text, agentText,
                 Duration.ofSeconds(properties.getMaxReplyWaitSeconds()));
     }
 

@@ -35,6 +35,7 @@ import java.util.concurrent.TimeUnit;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
@@ -120,7 +121,7 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
 
         String contextId = "hestia-chat-" + chat;
         verify(a2aClient).sendMessage(eq(contextId), anyString(),
-                eq("[Hestia app chat. Member: Alex. Area: insurance.]%n%nFind our renewal".formatted()));
+                firstMessage("Member: Alex. Area: insurance", "Find our renewal"));
         verify(a2aClient).sendMessage(eq(contextId), anyString(), eq("Thanks"));
     }
 
@@ -135,9 +136,8 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
         send(chat, sam, "When is Biscuit's jab?");
         awaitReply(chat, sam);
 
-        verify(a2aClient).sendMessage(anyString(), anyString(), eq(
-                "[Hestia app chat. Member: Sam. Area: pets, which you made: Pets. Its purpose: Keep track of the pets.]%n%nWhen is Biscuit's jab?"
-                        .formatted()));
+        verify(a2aClient).sendMessage(anyString(), anyString(), firstMessage(
+                "Member: Sam. Area: pets, which you made: Pets. Its purpose: Keep track of the pets", "When is Biscuit's jab?"));
     }
 
     @Test
@@ -151,8 +151,8 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
         send(chat, sam, "Who did it last year?");
         awaitReply(chat, sam);
 
-        verify(a2aClient).sendMessage(anyString(), anyString(), eq(
-                "[Hestia app chat. Member: Sam. About the todo %s, “Book an eye test”.]%n%nWho did it last year?".formatted(todo)));
+        verify(a2aClient).sendMessage(anyString(), anyString(), firstMessage(
+                "Member: Sam. About the todo %s, “Book an eye test”".formatted(todo), "Who did it last year?"));
     }
 
     @Test
@@ -168,7 +168,7 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
         awaitReply(chat, alex);
 
         verify(a2aClient).sendMessage(anyString(), anyString(),
-                eq("[Hestia app chat. Member: Alex. Area: none.]%n%nHello again".formatted()));
+                firstMessage("Member: Alex. Area: none", "Hello again"));
     }
 
     @Test
@@ -206,6 +206,12 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
 
         mockMvc.perform(authenticatedGet(chatUrl(chat), sam)).andExpect(status().isNotFound());
         send(chat, sam, "Hello").andExpect(status().isNotFound());
+    }
+
+    /** The chat context, then the guides, then the member's words. AgentGuidesTest covers which guides. */
+    private static String firstMessage(String context, String words) {
+        return argThat(text -> text.startsWith("[Hestia app chat. %s.]%n%n[Hestia guide: ".formatted(context))
+                && text.endsWith("[End of guide]%n%n%s".formatted(words)));
     }
 
     private void agentReplies(String text) {
