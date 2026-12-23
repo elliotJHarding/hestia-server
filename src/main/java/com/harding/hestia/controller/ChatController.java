@@ -7,6 +7,7 @@ import com.harding.hestia.dto.chat.ChatDtos.StartConversationRequest;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.chat.ChatConversation;
 import com.harding.hestia.service.chat.ChatService;
+import com.harding.hestia.service.chat.ReplyActivity;
 import com.harding.hestia.service.chat.ReplySteps;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -28,10 +30,12 @@ public class ChatController {
 
     private final ChatService chatService;
     private final ReplySteps replySteps;
+    private final ReplyActivity replyActivity;
 
-    public ChatController(ChatService chatService, ReplySteps replySteps) {
+    public ChatController(ChatService chatService, ReplySteps replySteps, ReplyActivity replyActivity) {
         this.chatService = chatService;
         this.replySteps = replySteps;
+        this.replyActivity = replyActivity;
     }
 
     @GetMapping
@@ -70,6 +74,9 @@ public class ChatController {
     }
 
     private Conversation view(ChatConversation conversation) {
-        return Conversation.of(conversation, replySteps.of(conversation));
+        Map<Long, List<String>> steps = replySteps.of(conversation);
+        boolean pendingHasSteps = conversation.getMessages().stream()
+                .anyMatch(message -> message.isPending() && steps.containsKey(message.getId()));
+        return Conversation.of(conversation, steps, replyActivity.of(conversation, pendingHasSteps));
     }
 }

@@ -5,7 +5,7 @@ import com.harding.hestia.service.calendar.CalendarChangeService.Changed;
 import com.harding.hestia.service.calendar.CalendarChangeService.Outcome;
 import com.harding.hestia.service.mail.HouseholdMailService.MailSearch;
 
-/** What a member sees for one tool call in the trail of a reply. */
+/** What a member sees for one tool call: while it runs, and then in the trail of the reply. */
 final class ToolCallLabels {
 
     private static final int QUERY_LENGTH = 40;
@@ -13,9 +13,38 @@ final class ToolCallLabels {
     private ToolCallLabels() {
     }
 
+    /** While the call runs. Its result is not known, so a change that can need approval is only "Checking". */
+    static String running(String tool, ToolArguments args) {
+        return switch (tool) {
+            case "guide" -> "Reading its instructions";
+            case "search_mail" -> args.string("query") == null
+                    ? "Searching the inboxes"
+                    : "Searching the inboxes for “%s”".formatted(shorten(args.string("query")));
+            case "read_mail" -> "Reading an email";
+            case "get_calendar_events", "list_calendars" -> "Checking the calendar";
+            case "add_calendar_event" -> "Adding an event to the calendar";
+            case "change_calendar_event", "cancel_calendar_event" -> "Checking an event";
+            case "get_upcoming_dates" -> "Checking the dates coming up";
+            case "get_week" -> "Looking at the week's plan";
+            case "get_purchase_history" -> "Looking at past shopping";
+            case "list_meals" -> "Looking at your meals";
+            case "list_areas" -> "Looking at your areas";
+            case "list_vehicles" -> "Looking at your vehicles";
+            case "list_insurance_policies" -> "Looking at your insurance policies";
+            case "get_house", "list_house_items" -> "Looking at your house";
+            case "list_bills", "list_meter_readings" -> "Looking at your bills";
+            case "list_todos" -> "Looking at your todos";
+            case "list_questions" -> "Checking what you told Hestia";
+            case "list_missing_logos" -> "Checking which logos are missing";
+            case "ask_member" -> "Asking a question on Home";
+            default -> "Saving what it found";
+        };
+    }
+
     static String describe(String tool, ToolArguments args, Object result) {
         return switch (tool) {
             case "search_mail" -> mailSearch(args.string("query"), (MailSearch) result);
+            case "guide" -> "Read its instructions";
             case "read_mail" -> "Read an email";
             case "get_calendar_events" -> "Checked the calendar";
             case "list_calendars" -> "Looked at your calendars";

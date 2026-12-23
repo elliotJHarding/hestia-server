@@ -39,8 +39,11 @@ public final class ChatDtos {
 
     public record Conversation(UUID id, String title, String area, UUID todoId, boolean awaitingReply, List<Message> messages) {
 
-        /** @param steps the step texts of each agent reply, by reply id */
-        public static Conversation of(ChatConversation conversation, Map<Long, List<String>> steps) {
+        /**
+         * @param steps    the step texts of each agent reply, by reply id
+         * @param activity what Hestia does now for the pending reply
+         */
+        public static Conversation of(ChatConversation conversation, Map<Long, List<String>> steps, String activity) {
             return new Conversation(
                     conversation.getId(),
                     conversation.getTitle(),
@@ -48,18 +51,22 @@ public final class ChatDtos {
                     conversation.getTodoId(),
                     conversation.isAwaitingReply(),
                     conversation.getMessages().stream()
-                            .map(message -> Message.of(message, steps.getOrDefault(message.getId(), List.of())))
+                            .map(message -> Message.of(message, steps.getOrDefault(message.getId(), List.of()),
+                                    message.isPending() ? activity : null))
                             .toList());
         }
     }
 
-    /** @param steps what the agent did for this reply, oldest first. Empty for a member's message. */
+    /**
+     * @param steps    what the agent did for this reply, oldest first. Empty for a member's message.
+     * @param activity what Hestia does now, for example "Reading an email". Null unless the reply is pending.
+     */
     public record Message(Long id, ChatMessage.Author author, ChatMessage.Status status, String text, Instant createdAt,
-                          List<String> steps) {
+                          List<String> steps, String activity) {
 
-        public static Message of(ChatMessage message, List<String> steps) {
+        public static Message of(ChatMessage message, List<String> steps, String activity) {
             return new Message(message.getId(), message.getAuthor(), message.getStatus(), message.getText(),
-                    message.getCreatedAt(), steps);
+                    message.getCreatedAt(), steps, activity);
         }
     }
 }

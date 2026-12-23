@@ -9,6 +9,7 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 import com.harding.hestia.service.calendar.CalendarRefusedException;
+import com.harding.hestia.service.chat.ReplyActivity;
 import com.harding.hestia.service.chat.ReplySteps;
 import com.harding.hestia.service.mail.MailLimitReachedException;
 import com.harding.hestia.service.mail.UnattendedWork;
@@ -54,11 +55,14 @@ public class McpTools {
 
     private final ObjectMapper objectMapper;
     private final ReplySteps replySteps;
+    private final ReplyActivity replyActivity;
     private final UnattendedWork unattendedWork;
 
-    public McpTools(ObjectMapper objectMapper, ReplySteps replySteps, UnattendedWork unattendedWork) {
+    public McpTools(ObjectMapper objectMapper, ReplySteps replySteps, ReplyActivity replyActivity,
+                    UnattendedWork unattendedWork) {
         this.objectMapper = objectMapper;
         this.replySteps = replySteps;
+        this.replyActivity = replyActivity;
         this.unattendedWork = unattendedWork;
     }
 
@@ -105,8 +109,7 @@ public class McpTools {
                 throw new IllegalArgumentException("No member is here to ask for this. Say it in your summary instead.");
             }
             ToolArguments args = new ToolArguments(request.arguments(), objectMapper);
-            Object result = handler.apply(caller, args);
-            showToWaitingMembers(caller, request.name(), args, result);
+            Object result = runVisibly(handler, caller, request.name(), args);
             return CallToolResult.builder().addTextContent(objectMapper.writeValueAsString(result)).build();
         } catch (IllegalArgumentException | NoSuchElementException | MailLimitReachedException | CalendarRefusedException e) {
             return CallToolResult.builder().addTextContent(e.getMessage()).isError(true).build();
@@ -115,12 +118,21 @@ public class McpTools {
         }
     }
 
-    /** A member who waits for a reply sees what the agent did. A fault here must never fail the tool call. */
-    private void showToWaitingMembers(Caller caller, String tool, ToolArguments args, Object result) {
+    /** A member who waits for a reply sees the tool call while it runs, and then what it did. */
+    private Object runVisibly(CallerHandler handler, Caller caller, String tool, ToolArguments args) {
         if (unattendedWork.isRunning(caller.householdId())) {
             // The call can be the unattended work's, and the member must not see that as a part of their reply.
-            return;
+            return handler.apply(caller, args);
         }
+        try (var running = replyActivity.show(caller.householdId(), ToolCallLabels.running(tool, args))) {
+            Object result = handler.apply(caller, args);
+            recordStep(caller, tool, args, result);
+            return result;
+        }
+    }
+
+    /** A fault here must never fail the tool call. */
+    private void recordStep(Caller caller, String tool, ToolArguments args, Object result) {
         try {
             replySteps.record(caller.householdId(), ToolCallLabels.describe(tool, args, result));
         } catch (RuntimeException e) {

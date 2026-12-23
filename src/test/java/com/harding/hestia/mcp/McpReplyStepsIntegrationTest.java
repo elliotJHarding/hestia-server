@@ -8,12 +8,14 @@ import com.harding.hestia.repository.AgentTokenRepository;
 import com.harding.hestia.service.agent.A2aClient;
 import com.harding.hestia.service.agent.A2aTask;
 import com.harding.hestia.service.agent.AgentTokenService;
+import com.harding.hestia.service.area.VehicleService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,10 +24,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -39,6 +44,9 @@ class McpReplyStepsIntegrationTest extends BaseControllerTest {
 
     @MockitoBean
     private A2aClient a2aClient;
+
+    @MockitoSpyBean
+    private VehicleService vehicles;
 
     @Autowired
     private AgentTokenService agentTokenService;
@@ -86,6 +94,50 @@ class McpReplyStepsIntegrationTest extends BaseControllerTest {
         assertThat(reply.path("steps")).extracting(JsonNode::asText).containsExactly("Looked at your vehicles");
     }
 
+    @Test
+    void aPendingReplyShowsWhatHestiaDoesNow() throws Exception {
+        UUID chat = startChat(sam);
+        List<String> seen = new CopyOnWriteArrayList<>();
+        willAnswer(invocation -> {
+            seen.add(activityOf(chat));
+            return invocation.callRealMethod();
+        }).given(vehicles).list(any());
+        given(a2aClient.sendMessage(any(), any(), any())).willAnswer(invocation -> {
+            seen.add(activityOf(chat));
+            samsAgent.call("list_vehicles", Map.of());
+            seen.add(activityOf(chat));
+            return new A2aTask(UUID.randomUUID().toString(), "TASK_STATE_COMPLETED", "You have no cars saved.");
+        });
+
+        send(chat, sam, "When is the car's MOT?");
+
+        JsonNode reply = awaitReply(chat, sam).path("messages").get(1);
+        assertThat(seen).containsExactly("Reading your message", "Looking at your vehicles", "Thinking");
+        assertThat(reply.path("activity").isNull()).isTrue();
+    }
+
+    @Test
+    void aToolCallThatFailsStopsShowing() throws Exception {
+        UUID chat = startChat(sam);
+        List<String> seen = new CopyOnWriteArrayList<>();
+        willThrow(new IllegalArgumentException("No such car")).given(vehicles).list(any());
+        given(a2aClient.sendMessage(any(), any(), any())).willAnswer(invocation -> {
+            assertThat(samsAgent.callTool("list_vehicles", Map.of()).isError()).isTrue();
+            seen.add(activityOf(chat));
+            return new A2aTask(UUID.randomUUID().toString(), "TASK_STATE_COMPLETED", "I could not look.");
+        });
+
+        send(chat, sam, "When is the car's MOT?");
+
+        awaitReply(chat, sam);
+        assertThat(seen).containsExactly("Reading your message");
+    }
+
+    /** What the app shows under the flame at this moment. */
+    private String activityOf(UUID chat) throws Exception {
+        return conversation(chat, sam).path("messages").get(1).path("activity").asText();
+    }
+
     private McpTestClient agentOf(AppUser member) {
         String secret = agentTokenService.issue(member, AgentTokenClass.MAIN).secret();
         return new McpTestClient("http://localhost:" + port, contextPath + "/mcp", secret, objectMapper);
@@ -104,14 +156,18 @@ class McpReplyStepsIntegrationTest extends BaseControllerTest {
                 .andExpect(status().isOk());
     }
 
+    private JsonNode conversation(UUID chat, AppUser member) throws Exception {
+        String body = mockMvc.perform(authenticatedGet("/chat/conversations/" + chat, member))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body);
+    }
+
     /** Polls the chat until no reply is pending, as the app does. */
     private JsonNode awaitReply(UUID chat, AppUser member) throws Exception {
         Instant deadline = Instant.now().plus(REPLY_WAIT);
         while (true) {
-            String body = mockMvc.perform(authenticatedGet("/chat/conversations/" + chat, member))
-                    .andExpect(status().isOk())
-                    .andReturn().getResponse().getContentAsString();
-            JsonNode conversation = objectMapper.readTree(body);
+            JsonNode conversation = conversation(chat, member);
             if (!conversation.path("awaitingReply").asBoolean()) {
                 return conversation;
             }

@@ -46,6 +46,17 @@ class ToolCallLabelsTest {
         assertThat(ToolCallLabels.describe("plan_holiday", arguments(Map.of()), null)).isEqualTo("Used plan holiday");
     }
 
+    @Test
+    void aRunningSearchShowsItsQuery() {
+        assertThat(ToolCallLabels.running("search_mail", arguments(Map.of("query", "{\"car insurance\"}"))))
+                .isEqualTo("Searching the inboxes for “car insurance”");
+    }
+
+    @Test
+    void aRunningSearchWithNoQueryStillHasALabel() {
+        assertThat(ToolCallLabels.running("search_mail", arguments(Map.of()))).isEqualTo("Searching the inboxes");
+    }
+
     private static String searchLabel(String query, MailSearch result) {
         return ToolCallLabels.describe("search_mail", arguments(Map.of("query", query)), result);
     }
