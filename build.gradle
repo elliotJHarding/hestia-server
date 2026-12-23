@@ -75,6 +75,8 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // The tests keep many Spring contexts in memory. They were at the limit of the 512 MB default.
+    maxHeapSize = '1g'
 }
 
 tasks.named("bootBuildImage") {
