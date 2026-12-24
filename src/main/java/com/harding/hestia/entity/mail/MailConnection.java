@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /**
  * A member's consent that the household agent can search and read their inbox.
- * The Google token itself is the member's {@code GoogleOauthToken}.
+ * The token itself is the member's {@code GoogleOauthToken} or {@code MicrosoftOauthToken}.
  */
 @Entity
 public class MailConnection {
@@ -21,6 +21,11 @@ public class MailConnection {
     @JoinColumn(name = "member_id", unique = true)
     private AppUser member;
 
+    /** Null in a row from before Outlook: those are Gmail. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private MailProviderKind provider;
+
     @Column(nullable = false)
     private String address;
 
@@ -30,8 +35,9 @@ public class MailConnection {
     protected MailConnection() {
     }
 
-    public MailConnection(AppUser member, String address) {
+    public MailConnection(AppUser member, MailProviderKind provider, String address) {
         this.member = member;
+        this.provider = provider;
         this.address = address;
         this.connectedAt = OffsetDateTime.now();
     }
@@ -42,6 +48,10 @@ public class MailConnection {
 
     public AppUser getMember() {
         return member;
+    }
+
+    public MailProviderKind getProvider() {
+        return provider == null ? MailProviderKind.GMAIL : provider;
     }
 
     public String getAddress() {

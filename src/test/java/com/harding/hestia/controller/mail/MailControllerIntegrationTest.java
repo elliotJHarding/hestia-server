@@ -5,13 +5,15 @@ import com.harding.hestia.base.BaseControllerTest;
 import com.harding.hestia.entity.agent.AgentTokenClass;
 import com.harding.hestia.entity.mail.MailAccess;
 import com.harding.hestia.entity.mail.MailConnection;
+import com.harding.hestia.entity.mail.MailProviderKind;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.FamilyGroup;
 import com.harding.hestia.repository.MailAccessRepository;
 import com.harding.hestia.repository.MailConnectionRepository;
 import com.harding.hestia.service.agent.AgentTokenService;
 import com.harding.hestia.service.auth.google.GoogleAuthService;
-import com.harding.hestia.service.mail.MailProvider;
+import com.harding.hestia.service.mail.NoInboxException;
+import com.harding.hestia.service.mail.google.GmailMailProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,7 +42,7 @@ class MailControllerIntegrationTest extends BaseControllerTest {
     @MockitoBean
     private GoogleAuthService googleAuthService;
     @MockitoBean
-    private MailProvider mailProvider;
+    private GmailMailProvider gmail;
 
     @Autowired
     private MailConnectionRepository connectionRepository;
@@ -64,7 +66,7 @@ class MailControllerIntegrationTest extends BaseControllerTest {
     void aMemberConnectsTheInboxOfTheAccountTheySignInWith() throws Exception {
         GoogleTokenResponse grant = grant(CALENDAR_READONLY + " " + GMAIL_READONLY, "refresh-token");
         given(googleAuthService.exchangeAuthCode("code", "postmessage")).willReturn(grant);
-        given(mailProvider.addressOf(grant)).willReturn(alex.getEmail().toUpperCase());
+        given(gmail.addressOf(grant)).willReturn(alex.getEmail().toUpperCase());
 
         connect(alex)
                 .andExpect(status().isOk())
@@ -99,10 +101,21 @@ class MailControllerIntegrationTest extends BaseControllerTest {
     void theInboxOfAnotherGoogleAccountIsRefused() throws Exception {
         GoogleTokenResponse grant = grant(GMAIL_READONLY, "refresh-token");
         given(googleAuthService.exchangeAuthCode(any(), any())).willReturn(grant);
-        given(mailProvider.addressOf(grant)).willReturn("someone.else@gmail.com");
+        given(gmail.addressOf(grant)).willReturn("someone.else@gmail.com");
 
         connect(alex).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value(containsString("not someone.else@gmail.com")));
+        assertNothingStored();
+    }
+
+    @Test
+    void aGoogleAccountWithNoGmailInboxIsRefusedWithAClearMessage() throws Exception {
+        GoogleTokenResponse grant = grant(GMAIL_READONLY, "refresh-token");
+        given(googleAuthService.exchangeAuthCode(any(), any())).willReturn(grant);
+        given(gmail.addressOf(grant)).willThrow(new NoInboxException("This Google account has no Gmail inbox.", null));
+
+        connect(alex).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("This Google account has no Gmail inbox."));
         assertNothingStored();
     }
 
@@ -132,7 +145,7 @@ class MailControllerIntegrationTest extends BaseControllerTest {
 
     @Test
     void disconnectEndsTheGoogleGrantAndTheConnection() throws Exception {
-        connectionRepository.save(new MailConnection(alex, alex.getEmail()));
+        connectionRepository.save(new MailConnection(alex, MailProviderKind.GMAIL, alex.getEmail()));
 
         mockMvc.perform(authenticatedDelete("/mail/connection", alex)).andExpect(status().isNoContent());
 

@@ -1,4 +1,4 @@
-package com.harding.hestia.service.mail.google;
+package com.harding.hestia.service.mail;
 
 import org.junit.jupiter.api.Test;
 

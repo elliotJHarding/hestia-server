@@ -4,12 +4,14 @@ import com.harding.hestia.controller.ClientTypes;
 import com.harding.hestia.entity.mail.MailAccess;
 import com.harding.hestia.entity.mail.MailAccessKind;
 import com.harding.hestia.entity.mail.MailConnection;
+import com.harding.hestia.entity.mail.MailProviderKind;
 import com.harding.hestia.entity.mail.MailTriage;
 import com.harding.hestia.entity.mail.MailWatch;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.service.mail.MailConnectionService;
 import com.harding.hestia.service.mail.MailTriageService;
 import com.harding.hestia.service.mail.MailWatchService;
+import com.harding.hestia.service.mail.microsoft.MicrosoftAuthService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -28,12 +30,17 @@ import java.util.List;
 @RequestMapping("/mail")
 public class MailController {
 
-    public record MailConnectionDto(boolean connected, String address, OffsetDateTime connectedAt) {
-        static MailConnectionDto of(MailConnection connection) {
-            return new MailConnectionDto(true, connection.getAddress(), connection.getConnectedAt());
+    /** outlookOffered: this server can connect Outlook inboxes too. */
+    public record MailConnectionDto(boolean connected, MailProviderKind provider, String address,
+                                    OffsetDateTime connectedAt, boolean outlookOffered) {
+        static MailConnectionDto of(MailConnection connection, boolean outlookOffered) {
+            return new MailConnectionDto(true, connection.getProvider(), connection.getAddress(),
+                    connection.getConnectedAt(), outlookOffered);
         }
 
-        static final MailConnectionDto NONE = new MailConnectionDto(false, null, null);
+        static MailConnectionDto none(boolean outlookOffered) {
+            return new MailConnectionDto(false, null, null, null, outlookOffered);
+        }
     }
 
     /** A Google auth code that includes the gmail.readonly scope, and how the client got it. */
@@ -46,7 +53,7 @@ public class MailController {
         }
     }
 
-    /** accessLost: Google ended the grant, and the member must connect the inbox again. */
+    /** accessLost: the provider ended the grant, and the member must connect the inbox again. */
     public record MailWatchDto(boolean on, boolean accessLost, Instant checkedAt) {
         static MailWatchDto of(MailWatch watch) {
             return new MailWatchDto(watch.isEnabled(), watch.isEnabled() && watch.isAccessLost(), watch.getCheckedAt());
@@ -68,17 +75,22 @@ public class MailController {
     private final MailConnectionService mailConnectionService;
     private final MailWatchService mailWatchService;
     private final MailTriageService mailTriageService;
+    private final MicrosoftAuthService microsoftAuth;
 
     public MailController(MailConnectionService mailConnectionService, MailWatchService mailWatchService,
-                          MailTriageService mailTriageService) {
+                          MailTriageService mailTriageService, MicrosoftAuthService microsoftAuth) {
         this.mailConnectionService = mailConnectionService;
         this.mailWatchService = mailWatchService;
         this.mailTriageService = mailTriageService;
+        this.microsoftAuth = microsoftAuth;
     }
 
     @GetMapping("/connection")
     public MailConnectionDto connection(@AuthenticationPrincipal AppUser member) {
-        return mailConnectionService.connectionOf(member).map(MailConnectionDto::of).orElse(MailConnectionDto.NONE);
+        boolean outlookOffered = microsoftAuth.isConfigured();
+        return mailConnectionService.connectionOf(member)
+                .map(connection -> MailConnectionDto.of(connection, outlookOffered))
+                .orElse(MailConnectionDto.none(outlookOffered));
     }
 
     @PostMapping("/connection")
@@ -87,10 +99,15 @@ public class MailController {
         if (body.authCode() == null || body.authCode().isBlank()) {
             throw new IllegalArgumentException("authCode is required.");
         }
-        return MailConnectionDto.of(mailConnectionService.connect(member, body.authCode(), ClientTypes.googleRedirectUri(request, body.codeFlow())));
+        MailConnection connection = mailConnectionService.connect(member, body.authCode(),
+                ClientTypes.googleRedirectUri(request, body.codeFlow()));
+        return MailConnectionDto.of(connection, microsoftAuth.isConfigured());
     }
 
-    /** Ends the whole Google grant: the calendar link ends too, and the member links Google again for it. */
+    /**
+     * For Gmail, this ends the whole Google grant: the calendar link ends too, and the member links Google again for it.
+     * For Outlook, it deletes the Microsoft tokens only.
+     */
     @DeleteMapping("/connection")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void disconnect(@AuthenticationPrincipal AppUser member) throws IOException {

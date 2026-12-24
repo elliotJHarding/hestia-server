@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.harding.hestia.base.BaseControllerTest;
 import com.harding.hestia.entity.mail.MailAccess;
 import com.harding.hestia.entity.mail.MailConnection;
+import com.harding.hestia.entity.mail.MailProviderKind;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.repository.MailAccessRepository;
 import com.harding.hestia.repository.MailConnectionRepository;
@@ -187,7 +188,7 @@ class DiscoveryControllerIntegrationTest extends BaseControllerTest {
     }
 
     private void connectInbox(AppUser member) {
-        mailConnections.save(new MailConnection(member, member.getEmail()));
+        mailConnections.save(new MailConnection(member, MailProviderKind.GMAIL, member.getEmail()));
     }
 
     private JsonNode start(AppUser member) throws Exception {

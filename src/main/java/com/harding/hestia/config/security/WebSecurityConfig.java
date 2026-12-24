@@ -51,6 +51,8 @@ public class WebSecurityConfig {
                 // 'localdev' profile, so this path 404s everywhere else
                 "/auth/dev-login",
                 "/units",
+                // Microsoft sends the browser here. It only passes the code on to the signed-in app.
+                "/mail/outlook/callback",
                 "/error",
                 "/actuator/health/**"
             )

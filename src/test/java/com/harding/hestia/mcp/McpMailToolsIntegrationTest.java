@@ -6,6 +6,7 @@ import com.harding.hestia.base.TestPdfs;
 import com.harding.hestia.entity.agent.AgentTokenClass;
 import com.harding.hestia.entity.mail.MailAccessKind;
 import com.harding.hestia.entity.mail.MailConnection;
+import com.harding.hestia.entity.mail.MailProviderKind;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.FamilyGroup;
 import com.harding.hestia.repository.AgentTokenRepository;
@@ -156,7 +157,7 @@ class McpMailToolsIntegrationTest extends BaseControllerTest {
     }
 
     @Test
-    void searchMailNamesAnInboxThatGoogleRefusesAndSearchesTheRest() throws Exception {
+    void searchMailNamesAnInboxThatTheProviderRefusesAndSearchesTheRest() throws Exception {
         given(mailProvider.search(inbox(alex), any(), anyInt())).willThrow(new IOException("401 Unauthorized"));
         given(mailProvider.search(inbox(sam), any(), anyInt())).willReturn(List.of());
 
@@ -164,7 +165,7 @@ class McpMailToolsIntegrationTest extends BaseControllerTest {
 
         assertThat(result.get("inboxesSearched")).extracting(JsonNode::asText).containsExactly("Sam");
         assertThat(result.get("inboxesNotSearched")).extracting(JsonNode::asText)
-                .containsExactly("Alex: Google refused the search");
+                .containsExactly("Alex: the mail provider refused the search");
     }
 
     @Test
@@ -295,7 +296,7 @@ class McpMailToolsIntegrationTest extends BaseControllerTest {
     private AppUser connectedMember(String name, FamilyGroup memberHousehold) {
         String displayName = Character.toUpperCase(name.charAt(0)) + name.substring(1);
         AppUser member = createTestUserWithFamily(uniqueEmail(name), displayName, memberHousehold);
-        connectionRepository.save(new MailConnection(member, member.getEmail()));
+        connectionRepository.save(new MailConnection(member, MailProviderKind.GMAIL, member.getEmail()));
         return member;
     }
 

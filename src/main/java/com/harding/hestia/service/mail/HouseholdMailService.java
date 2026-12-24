@@ -29,7 +29,7 @@ import java.util.concurrent.Callable;
 /**
  * The household agent's access to the connected inboxes of the household. Each search of an inbox,
  * and each message read, goes in the mail access log, and the hourly limits count those entries.
- * Not transactional: it calls Google for each inbox.
+ * Not transactional: it calls the mail provider for each inbox.
  */
 @Service
 public class HouseholdMailService {
@@ -95,9 +95,11 @@ public class HouseholdMailService {
                 searched.add(nameOf(inbox));
             } catch (MailLimitReachedException e) {
                 throw e;
+            } catch (IllegalArgumentException e) {
+                notSearched.add("%s: %s".formatted(nameOf(inbox), e.getMessage()));
             } catch (Exception e) {
                 log.warn("Could not search the inbox of member {}", inbox.getId(), e);
-                notSearched.add("%s: Google refused the search".formatted(nameOf(inbox)));
+                notSearched.add("%s: the mail provider refused the search".formatted(nameOf(inbox)));
             }
         }
         List<FoundMail> newestFirst = found.stream()
@@ -114,7 +116,7 @@ public class HouseholdMailService {
         AppUser inbox = inboxOf(household, mailId);
         requireBelowLimit(household, MailAccessKind.READ, readsPerHour);
 
-        Message message = fromGoogle(inbox, mailId, () -> mailProvider.read(inbox, mailId.messageId()));
+        Message message = fromProvider(inbox, mailId, () -> mailProvider.read(inbox, mailId.messageId()));
         accessRepository.save(MailAccess.read(inbox, agentTokenId, mailId.messageId(), message.subject()));
         return new MailMessage(id, nameOf(inbox), message.from(), message.to(), message.subject(), message.date(),
                 message.text(), message.attachments());
@@ -131,9 +133,9 @@ public class HouseholdMailService {
         AppUser inbox = inboxOf(household, mailId);
         requireBelowLimit(household, MailAccessKind.READ, readsPerHour);
 
-        Message message = fromGoogle(inbox, mailId, () -> mailProvider.read(inbox, mailId.messageId()));
+        Message message = fromProvider(inbox, mailId, () -> mailProvider.read(inbox, mailId.messageId()));
         requireReadable(attachmentOf(message, name));
-        byte[] pdf = fromGoogle(inbox, mailId, () -> mailProvider.download(inbox, mailId.messageId(), name));
+        byte[] pdf = fromProvider(inbox, mailId, () -> mailProvider.download(inbox, mailId.messageId(), name));
         accessRepository.save(MailAccess.read(inbox, agentTokenId, mailId.messageId(),
                 "%s, from: %s".formatted(name, message.subject())));
         return new AttachmentText(id, name, PdfText.of(pdf));
@@ -168,14 +170,14 @@ public class HouseholdMailService {
                 .orElseThrow(() -> new NoSuchElementException("No connected inbox in the household has the message " + mailId));
     }
 
-    private static <T> T fromGoogle(AppUser inbox, MailId mailId, Callable<T> call) {
+    private static <T> T fromProvider(AppUser inbox, MailId mailId, Callable<T> call) {
         try {
             return call.call();
         } catch (MailLimitReachedException e) {
             throw e;
         } catch (Exception e) {
             log.warn("Could not read message {} of member {}", mailId.messageId(), inbox.getId(), e);
-            throw new NoSuchElementException("Google refused to give the message " + mailId);
+            throw new NoSuchElementException("The mail provider refused to give the message " + mailId);
         }
     }
 
@@ -210,7 +212,7 @@ public class HouseholdMailService {
         return member.getPublicDetails() == null ? member.getEmail() : member.getPublicDetails().getName();
     }
 
-    /** The id that the agent sees: the member whose inbox holds the message, and the Gmail message id. */
+    /** The id that the agent sees: the member whose inbox holds the message, and the provider's message id. */
     record MailId(Long memberId, String messageId) {
 
         static MailId parse(String id) {

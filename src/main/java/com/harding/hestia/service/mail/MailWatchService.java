@@ -23,7 +23,7 @@ import java.util.UUID;
 
 /**
  * Looks for new mail in the inboxes that members let Hestia watch, and queues it for {@link MailTriageService}.
- * It does not use the agent. The calls to Google run outside a transaction.
+ * It does not use the agent. The calls to the mail providers run outside a transaction.
  */
 @Service
 public class MailWatchService {
@@ -67,7 +67,7 @@ public class MailWatchService {
         try {
             watch.turnOn(mailProvider.positionOf(member), Instant.now());
         } catch (MailAccessLostException e) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Google ended the connection. Connect your inbox again.", e);
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The connection to your inbox ended. Connect it again.", e);
         }
         return watches.save(watch);
     }
@@ -113,7 +113,7 @@ public class MailWatchService {
                 current.checked(newMail.position(), now);
             }));
         } catch (MailAccessLostException e) {
-            log.warn("Google no longer lets Hestia read the inbox of member {}: {}", inbox.getId(), e.getMessage());
+            log.warn("Hestia can no longer read the inbox of member {}: {}", inbox.getId(), e.getMessage());
             transaction.executeWithoutResult(status -> unchanged(watch).ifPresent(current -> current.accessLost(now)));
         } catch (Exception e) {
             // The position stays, so the next check finds the same mail.
@@ -121,7 +121,7 @@ public class MailWatchService {
         }
     }
 
-    /** The stored watch, unless the member turned it off or on again while Google answered. */
+    /** The stored watch, unless the member turned it off or on again while the mail provider answered. */
     private Optional<MailWatch> unchanged(MailWatch checked) {
         UUID id = checked.getId();
         return watches.findById(id)

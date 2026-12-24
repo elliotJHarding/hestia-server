@@ -1,16 +1,19 @@
 package com.harding.hestia.service.mail;
 
-import com.google.api.client.auth.oauth2.TokenResponse;
 import com.harding.hestia.entity.user.AppUser;
 
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 
-/** A member's inbox at the mail provider (Gmail). */
+/** A member's inbox at their mail provider: Gmail or Outlook.com. */
 public interface MailProvider {
 
-    /** The newest messages that match a Gmail search query: headers and attachment names, never a body. */
+    /**
+     * The newest messages that match a Gmail search query: headers and attachment names, never a body.
+     *
+     * @throws IllegalArgumentException if this provider cannot do a part of the query
+     */
     List<Header> search(AppUser inbox, String query, int max) throws IOException;
 
     /** One whole message, with its text. */
@@ -21,9 +24,6 @@ public interface MailProvider {
      * a new id each time.
      */
     byte[] download(AppUser inbox, String messageId, String attachmentName) throws IOException;
-
-    /** The address of the inbox that a new, unsaved grant opens. */
-    String addressOf(TokenResponse grant) throws IOException;
 
     /** The newest position in the inbox. {@link #newSince} gives the mail after a position. */
     String positionOf(AppUser inbox) throws IOException;

@@ -1,5 +1,6 @@
 package com.harding.hestia.service.mail.google;
 
+import com.google.api.client.auth.oauth2.TokenResponse;
 import com.google.api.client.http.LowLevelHttpRequest;
 import com.google.api.client.http.LowLevelHttpResponse;
 import com.google.api.client.json.gson.GsonFactory;
@@ -12,6 +13,7 @@ import com.harding.hestia.service.auth.google.GoogleAuthService;
 import com.harding.hestia.service.mail.MailAccessLostException;
 import com.harding.hestia.service.mail.MailProvider.Header;
 import com.harding.hestia.service.mail.MailProvider.NewMail;
+import com.harding.hestia.service.mail.NoInboxException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -41,6 +43,7 @@ class GmailMailProviderTest {
     private final Map<String, Answer> answers = new LinkedHashMap<>();
     private final List<String> requests = new ArrayList<>();
     private final AppUser alex = new AppUser();
+    private final GoogleAuthService google = mock(GoogleAuthService.class);
     private GmailMailProvider provider;
 
     private record Answer(int status, String body) {
@@ -49,10 +52,20 @@ class GmailMailProviderTest {
     @BeforeEach
     void setUp() throws IOException {
         alex.setId(7L);
-        GoogleAuthService google = mock(GoogleAuthService.class);
-        given(google.getGmailService(any(AppUser.class)))
-                .willReturn(new Gmail.Builder(gmail(), GsonFactory.getDefaultInstance(), null).setApplicationName("test").build());
+        given(google.getGmailService(any(AppUser.class))).willReturn(gmailClient());
         provider = new GmailMailProvider(google, new GmailQuota(1_000_000, 1));
+    }
+
+    @Test
+    void aGoogleAccountWithNoGmailIsRefused() {
+        TokenResponse grant = new TokenResponse();
+        given(google.getGmailService(grant)).willReturn(gmailClient());
+        answers.put("/profile", new Answer(400, """
+                {"error": {"code": 400, "message": "Mail service not enabled",
+                 "errors": [{"domain": "global", "reason": "failedPrecondition", "message": "Mail service not enabled"}]}}"""));
+
+        assertThatThrownBy(() -> provider.addressOf(grant))
+                .isInstanceOf(NoInboxException.class).hasMessage("This Google account has no Gmail inbox.");
     }
 
     @Test
@@ -192,5 +205,9 @@ class GmailMailProviderTest {
                 };
             }
         };
+    }
+
+    private Gmail gmailClient() {
+        return new Gmail.Builder(gmail(), GsonFactory.getDefaultInstance(), null).setApplicationName("test").build();
     }
 }

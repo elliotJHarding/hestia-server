@@ -4,6 +4,7 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleTokenResponse;
 import com.harding.hestia.base.BaseControllerTest;
 import com.harding.hestia.entity.chat.ChatTask;
 import com.harding.hestia.entity.mail.MailConnection;
+import com.harding.hestia.entity.mail.MailProviderKind;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.token.GoogleOauthToken;
 import com.harding.hestia.repository.AccessTokenRepository;
@@ -72,7 +73,7 @@ class HouseholdCalendarControllerIntegrationTest extends BaseControllerTest {
 
     @Test
     void aGrantThatWouldCutOffTheInboxIsRefused() throws Exception {
-        mailConnections.save(new MailConnection(alex, alex.getEmail()));
+        mailConnections.save(new MailConnection(alex, MailProviderKind.GMAIL, alex.getEmail()));
 
         connect(CALENDAR_EVENTS, "refresh-token").andExpect(status().isBadRequest());
 

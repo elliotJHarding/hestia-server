@@ -15,6 +15,8 @@ import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.service.auth.google.GoogleAuthService;
 import com.harding.hestia.service.mail.MailAccessLostException;
 import com.harding.hestia.service.mail.MailProvider;
+import com.harding.hestia.service.mail.MailText;
+import com.harding.hestia.service.mail.NoInboxException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -123,9 +125,20 @@ public class GmailMailProvider implements MailProvider {
                 .execute()).decodeData();
     }
 
-    @Override
+    /**
+     * The address of the inbox that a new, unsaved grant opens.
+     *
+     * @throws NoInboxException if the Google account has no Gmail, for example an account with an Outlook address
+     */
     public String addressOf(TokenResponse grant) throws IOException {
-        return googleAuthService.getGmailService(grant).users().getProfile(ME).execute().getEmailAddress();
+        try {
+            return googleAuthService.getGmailService(grant).users().getProfile(ME).execute().getEmailAddress();
+        } catch (GoogleJsonResponseException e) {
+            if (hasReason(e, "failedPrecondition")) {
+                throw new NoInboxException("This Google account has no Gmail inbox.", e);
+            }
+            throw e;
+        }
     }
 
     @Override
@@ -246,9 +259,12 @@ public class GmailMailProvider implements MailProvider {
 
     /** 401: no valid token. 403 insufficientPermissions: a newer grant has no mail scope. */
     private static boolean isAccessLost(GoogleJsonResponseException e) {
-        return e.getStatusCode() == 401 || e.getStatusCode() == 403 && e.getDetails() != null
-                && e.getDetails().getErrors() != null
-                && e.getDetails().getErrors().stream().anyMatch(error -> "insufficientPermissions".equals(error.getReason()));
+        return e.getStatusCode() == 401 || e.getStatusCode() == 403 && hasReason(e, "insufficientPermissions");
+    }
+
+    private static boolean hasReason(GoogleJsonResponseException e, String reason) {
+        return e.getDetails() != null && e.getDetails().getErrors() != null
+                && e.getDetails().getErrors().stream().anyMatch(error -> reason.equals(error.getReason()));
     }
 
     private static String quotaKey(AppUser inbox) {

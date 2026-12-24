@@ -3,6 +3,7 @@ package com.harding.hestia.service.calendar;
 import com.google.api.client.auth.oauth2.TokenResponse;
 import com.google.api.services.calendar.CalendarScopes;
 import com.harding.hestia.entity.chat.ChatTask;
+import com.harding.hestia.entity.mail.MailProviderKind;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.properties.AgentProperties;
 import com.harding.hestia.repository.MailConnectionRepository;
@@ -55,7 +56,7 @@ public class CalendarConnectionService {
         if (!scopes.contains(CalendarScopes.CALENDAR_EVENTS)) {
             throw new IllegalArgumentException("Google did not let Hestia manage your calendar.");
         }
-        if (mailConnections.findByMember(member).isPresent() && !scopes.contains(MailConnectionService.GMAIL_READONLY)) {
+        if (hasGmail(member) && !scopes.contains(MailConnectionService.GMAIL_READONLY)) {
             throw new IllegalArgumentException("Google left out the access to your inbox. Connect again, and allow both.");
         }
         if (grant.getRefreshToken() == null) {
@@ -69,6 +70,13 @@ public class CalendarConnectionService {
         googleAuthService.storeCredential(grant, member.getEmail());
         calendars.connected(member);
         lookAtNewCalendars(member);
+    }
+
+    /** An Outlook inbox does not use the Google grant. */
+    private boolean hasGmail(AppUser member) {
+        return mailConnections.findByMember(member)
+                .filter(connection -> connection.getProvider() == MailProviderKind.GMAIL)
+                .isPresent();
     }
 
     private void lookAtNewCalendars(AppUser member) {

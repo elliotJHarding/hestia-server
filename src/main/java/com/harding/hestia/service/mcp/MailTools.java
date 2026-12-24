@@ -46,7 +46,8 @@ public class MailTools implements McpToolSet {
                         + "read_mail. Each inbox searched counts towards an hourly limit.",
                 Map.of(
                         "query", string("A Gmail search query, for example 'from:tesco.com newer_than:7d' or "
-                                + "'subject:(insurance renewal) after:2025/11/01'."),
+                                + "'subject:(insurance renewal) after:2025/11/01'. It works on Outlook inboxes too, but "
+                                + "those have no labels or categories."),
                         "member", string("Search only this member's inbox, by name. Default: every connected inbox."),
                         "max", integer("The most messages to give. Default: %d. At most %d."
                                 .formatted(DEFAULT_RESULTS, MAX_RESULTS))),

@@ -2,6 +2,7 @@ package com.harding.hestia.service.mail;
 
 import com.harding.hestia.base.BaseControllerTest;
 import com.harding.hestia.entity.mail.MailConnection;
+import com.harding.hestia.entity.mail.MailProviderKind;
 import com.harding.hestia.entity.mail.MailTriage;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.FamilyGroup;
@@ -73,7 +74,7 @@ abstract class MailTriageTestBase extends BaseControllerTest {
         super.baseSetUp();
         household = createTestFamilyGroup("Harding");
         alex = createTestUserWithFamily(uniqueEmail("alex"), "Alex", household);
-        connections.save(new MailConnection(alex, alex.getEmail()));
+        connections.save(new MailConnection(alex, MailProviderKind.GMAIL, alex.getEmail()));
         devices.save(new PushDevice(PHONE, alex));
         given(pushSender.send(any(), any())).willReturn(Set.of());
         given(mailProvider.positionOf(any())).willReturn("100");
