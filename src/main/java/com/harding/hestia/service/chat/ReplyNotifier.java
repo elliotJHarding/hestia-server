@@ -77,6 +77,7 @@ public class ReplyNotifier {
             case DISCOVERY -> StringUtils.capitalize(chat.getArea()) + " filled in";
             case CAR_PICTURE -> "Your car's picture";
             case HOUSE_PICTURE -> "Your house's picture";
+            case HOUSE_LOOK -> "Your house's new look";
             case CALENDAR_LOOK -> "Your calendars";
         };
     }

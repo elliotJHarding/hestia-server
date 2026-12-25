@@ -5,14 +5,17 @@ import com.harding.hestia.dto.area.AreaDtos.HouseView;
 import com.harding.hestia.dto.area.AreaDtos.Source;
 import com.harding.hestia.entity.area.House;
 import com.harding.hestia.entity.user.FamilyGroup;
+import com.harding.hestia.repository.HouseLookRepository;
 import com.harding.hestia.repository.HousePictureRepository;
 import com.harding.hestia.repository.HousePictureRepository.PictureStamp;
 import com.harding.hestia.repository.HouseRepository;
+import com.harding.hestia.service.calendar.EventTime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,12 +30,14 @@ public class HouseService {
 
     private final HouseRepository houseRepository;
     private final HousePictureRepository pictureRepository;
+    private final HouseLookRepository lookRepository;
     private final Households households;
 
     public HouseService(HouseRepository houseRepository, HousePictureRepository pictureRepository,
-                        Households households) {
+                        HouseLookRepository lookRepository, Households households) {
         this.houseRepository = houseRepository;
         this.pictureRepository = pictureRepository;
+        this.lookRepository = lookRepository;
         this.households = households;
     }
 
@@ -144,6 +149,7 @@ public class HouseService {
                 house.getHeating(), house.getStopcock(), house.getFuseBox(), house.getGasMeter(),
                 house.getElectricityMeter(), house.getSpareKey(), house.getNotes(),
                 picture.map(PictureStamp::getMadeAt).orElse(null), picture.map(PictureStamp::getSource).orElse(null),
+                lookRepository.findShownOn(house.getId(), LocalDate.now(EventTime.ZONE)).orElse(null),
                 Source.of(house.getLastChange()));
     }
 }

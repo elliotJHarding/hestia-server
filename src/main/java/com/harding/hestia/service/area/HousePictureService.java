@@ -6,6 +6,7 @@ import com.harding.hestia.entity.area.HousePicture;
 import com.harding.hestia.entity.chat.ChatConversation;
 import com.harding.hestia.entity.chat.ChatTask;
 import com.harding.hestia.entity.user.AppUser;
+import com.harding.hestia.repository.HouseLookRepository;
 import com.harding.hestia.repository.HousePictureRepository;
 import com.harding.hestia.service.chat.ChatService;
 import com.harding.hestia.service.mcp.AgentGuides;
@@ -36,23 +37,25 @@ public class HousePictureService {
 
     private static final Logger log = LoggerFactory.getLogger(HousePictureService.class);
 
-    private static final Duration MAX_DRAW_WAIT = Duration.ofMinutes(10);
+    static final Duration MAX_DRAW_WAIT = Duration.ofMinutes(10);
     // ENGLISH, not UK: the UK short month for September is "Sept".
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH);
     private static final String STREET_VIEW = "Google Street View";
 
     private final HouseService houses;
     private final HousePictureRepository pictureRepository;
+    private final HouseLookRepository lookRepository;
     private final StreetViewClient streetView;
     private final Households households;
     private final ChatService chatService;
     private final AgentGuides guides;
 
     public HousePictureService(HouseService houses, HousePictureRepository pictureRepository,
-                               StreetViewClient streetView, Households households, ChatService chatService,
+                               HouseLookRepository lookRepository, StreetViewClient streetView, Households households, ChatService chatService,
                                AgentGuides guides) {
         this.houses = houses;
         this.pictureRepository = pictureRepository;
+        this.lookRepository = lookRepository;
         this.streetView = streetView;
         this.households = households;
         this.chatService = chatService;
@@ -73,7 +76,10 @@ public class HousePictureService {
         return photo;
     }
 
-    /** Stores the agent's drawing, as Pictures makes it, with the Street View photo it came from. */
+    /**
+     * Stores the agent's drawing, as Pictures makes it, with the Street View photo it came from. A look goes,
+     * because it dresses up the old drawing.
+     */
     @Transactional
     public void attach(UUID householdId, byte[] upload) {
         House house = houses.find(households.get(householdId));
@@ -81,6 +87,7 @@ public class HousePictureService {
         HousePicture picture = pictureRepository.findById(house.getId()).orElseGet(() -> new HousePicture(house));
         picture.replace(png, Instant.now(), sourceOf(house));
         pictureRepository.save(picture);
+        lookRepository.findById(house.getId()).ifPresent(lookRepository::delete);
         log.info("Agent attached a {} byte picture to the house of household {}", png.length, householdId);
     }
 

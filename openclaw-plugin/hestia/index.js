@@ -3,8 +3,8 @@
 //   1. It puts Hestia's core guide in each agent prompt (before_prompt_build).
 //   2. It sends a picture file that the agent made to Hestia (hestia_attach_picture). MCP carries only JSON
 //      arguments from the model, and the model never holds the file bytes.
-//   3. It saves the Street View photo of the house as a file (hestia_street_view), for image_generate to read as
-//      its reference image.
+//   3. It saves the Street View photo of the house (hestia_street_view) or the house's own drawing
+//      (hestia_house_drawing) as a file, for image_generate to read as its reference image.
 // It reaches Hestia with the URL and token of the "hestia" MCP server in the OpenClaw config.
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -13,7 +13,6 @@ import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 const MEDIA_DIR = "/home/node/.openclaw/media";
 const MAX_PICTURE_BYTES = 8_000_000;
 const PNG_MAGIC = "89504e470d0a1a0a";
-const STREET_VIEW_FILE = "hestia-street-view.jpg";
 const GUIDE_TTL_MS = 5 * 60 * 1000;
 const TIMEOUT_MS = 10_000;
 
@@ -70,14 +69,19 @@ async function readPicture(given) {
   return bytes;
 }
 
-/** Where a drawing goes in Hestia: a car, or with house true, the house. Exactly one. */
-function pictureTargetOf(params) {
-  const vehicleId = params?.vehicleId ? String(params.vehicleId) : null;
-  const house = params?.house === true;
-  if (Boolean(vehicleId) === house) throw new Error("Give either vehicleId or house: true, not both.");
-  return house
-    ? { url: "/agent/house/picture", done: "The picture is on the house in Hestia." }
-    : { url: `/agent/vehicles/${encodeURIComponent(vehicleId)}/picture`, done: "The picture is on the car in Hestia." };
+/** Where a drawing goes in Hestia: a car, the house, or a look that dresses the house up. Exactly one. */
+function pictureTargetOf({ vehicleId, house, look, lastDay } = {}) {
+  if ([vehicleId, house === true, look].filter(Boolean).length !== 1) {
+    throw new Error("Give exactly one of vehicleId, house: true and look.");
+  }
+  if (vehicleId) {
+    return { url: `/agent/vehicles/${encodeURIComponent(vehicleId)}/picture`, done: "The picture is on the car in Hestia." };
+  }
+  if (look) {
+    const query = new URLSearchParams({ name: look, ...(lastDay ? { lastDay } : {}) });
+    return { url: `/agent/house/look?${query}`, done: "The house wears the look in Hestia." };
+  }
+  return { url: "/agent/house/picture", done: "The picture is on the house in Hestia." };
 }
 
 function attachPictureTool(api) {
@@ -87,7 +91,8 @@ function attachPictureTool(api) {
       name: "hestia_attach_picture",
       label: "Attach a picture in Hestia",
       description: "Attaches a picture that image_generate made to a car or to the house in Hestia, in place of its "
-        + "old picture. Follow the Hestia guide car-picture or house-picture.",
+        + "old picture, or as a look that dresses the house up. Follow the Hestia guide car-picture, house-picture or "
+        + "house-look.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -95,7 +100,9 @@ function attachPictureTool(api) {
         properties: {
           path: { type: "string", description: "The picture's path, exactly as image_generate gave it." },
           vehicleId: { type: "string", description: "For a car: its id, from hestia__list_vehicles." },
-          house: { type: "boolean", description: "For the house: true." },
+          house: { type: "boolean", description: "For the house's own drawing: true." },
+          look: { type: "string", description: "For a look of the house: its name, like \"Christmas\"." },
+          lastDay: { type: "string", description: "The last day that the look shows, as YYYY-MM-DD." },
         },
       },
       execute: async (_id, params) => {
@@ -119,36 +126,55 @@ function attachPictureTool(api) {
   };
 }
 
-// The photo goes in the chat's sandbox workspace, not in the media folder. Why: in a sandboxed chat, image_generate
+// The file goes in the chat's sandbox workspace, not in the media folder. Why: in a sandboxed chat, image_generate
 // reads a reference image only through the sandbox bridge, which sees the workspace and not the media folder.
 // context.workspaceDir is the chat's private workspace, because agents.defaults.sandbox.workspaceAccess is "none".
-function streetViewTool(api) {
+function referenceImageTool(api, { name, label, description, url, mediaType, fileName }) {
   return {
     contextVersion: 2,
     create: (context) => ({
-      name: "hestia_street_view",
-      label: "Get the Street View photo of the house",
-      description: "Saves the Google Street View photo of the household's address in your workspace, and gives its "
-        + "path for image_generate's image. Follow the Hestia guide house-picture.",
+      name,
+      label,
+      description,
       parameters: { type: "object", additionalProperties: false, properties: {} },
       execute: async () => {
         try {
-          if (!context.workspaceDir) throw new Error("This chat has no workspace to save the photo in.");
+          if (!context.workspaceDir) throw new Error("This chat has no workspace to save the image in.");
           const { baseUrl, authorization } = hestiaOf(context.config ?? api.config);
-          const response = await fetch(`${baseUrl}/agent/house/street-view`, {
-            headers: { Authorization: authorization, Accept: "image/jpeg" },
+          const response = await fetch(`${baseUrl}${url}`, {
+            headers: { Authorization: authorization, Accept: mediaType },
             signal: AbortSignal.timeout(TIMEOUT_MS * 3),
           });
           if (!response.ok) throw await problemOf(response);
-          await fs.writeFile(path.join(context.workspaceDir, STREET_VIEW_FILE), Buffer.from(await response.arrayBuffer()));
-          return { content: [{ type: "text", text: STREET_VIEW_FILE }] };
+          await fs.writeFile(path.join(context.workspaceDir, fileName), Buffer.from(await response.arrayBuffer()));
+          return { content: [{ type: "text", text: fileName }] };
         } catch (e) {
-          return { isError: true, content: [{ type: "text", text: `Could not get the Street View photo: ${e?.message ?? e}` }] };
+          return { isError: true, content: [{ type: "text", text: `Could not get the image: ${e?.message ?? e}` }] };
         }
       },
     }),
   };
 }
+
+const STREET_VIEW = {
+  name: "hestia_street_view",
+  label: "Get the Street View photo of the house",
+  description: "Saves the Google Street View photo of the household's address in your workspace, and gives its "
+    + "path for image_generate's image. Follow the Hestia guide house-picture.",
+  url: "/agent/house/street-view",
+  mediaType: "image/jpeg",
+  fileName: "hestia-street-view.jpg",
+};
+
+const HOUSE_DRAWING = {
+  name: "hestia_house_drawing",
+  label: "Get the drawing of the house",
+  description: "Saves the house's own drawing in your workspace, and gives its path for image_generate's image. "
+    + "Follow the Hestia guide house-look.",
+  url: "/agent/house/picture",
+  mediaType: "image/png",
+  fileName: "hestia-house-drawing.png",
+};
 
 export default definePluginEntry({
   id: "hestia",
@@ -158,7 +184,9 @@ export default definePluginEntry({
     const guide = coreGuide(api);
     // OpenClaw registers a tool only when openclaw.plugin.json names it in both contracts.tools and toolMetadata.
     api.registerTool(attachPictureTool(api), { names: ["hestia_attach_picture"], workspaceAccess: "execute" });
-    api.registerTool(streetViewTool(api), { names: ["hestia_street_view"], workspaceAccess: "execute" });
+    for (const image of [STREET_VIEW, HOUSE_DRAWING]) {
+      api.registerTool(referenceImageTool(api, image), { names: [image.name], workspaceAccess: "execute" });
+    }
     api.on("before_prompt_build", async () => {
       const core = await guide();
       return core ? { appendSystemContext: core } : undefined;

@@ -180,7 +180,11 @@ public final class AreaDtos {
                             String energyRating, Integer energyScore, LocalDate energyValidUntil, String heating,
                             String stopcock, String fuseBox, String gasMeter, String electricityMeter,
                             String spareKey, String notes, Instant pictureMadeAt, String pictureSource,
-                            Source lastChange) {
+                            HouseLookView look, Source lastChange) {
+    }
+
+    /** How the house is dressed up today, like "Christmas". lastDay is null when a member must take it off. */
+    public record HouseLookView(String name, LocalDate lastDay, Instant madeAt) {
     }
 
     /** dueOnSource and dueOnBasis work like a car date's source and basis. */

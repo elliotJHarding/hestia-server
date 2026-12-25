@@ -2,6 +2,9 @@ package com.harding.hestia.controller.area;
 
 import com.harding.hestia.entity.agent.AgentTokenClass;
 import com.harding.hestia.entity.chat.ChatTask;
+import com.harding.hestia.dto.area.AreaDtos.HouseLookView;
+import com.harding.hestia.repository.HouseLookRepository;
+import com.harding.hestia.repository.HouseRepository;
 import com.harding.hestia.service.chat.ChatService;
 import com.harding.hestia.service.agent.AgentTokenService;
 import com.harding.hestia.service.maps.StreetViewClient;
@@ -20,8 +23,10 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
@@ -47,6 +52,12 @@ class AgentApiIntegrationTest extends AreaControllerTestBase {
     /** No test calls Google. */
     @MockitoBean
     private StreetViewClient streetView;
+
+    @Autowired
+    private HouseRepository houses;
+
+    @Autowired
+    private HouseLookRepository looks;
 
     private String mainToken;
 
@@ -201,6 +212,76 @@ class AgentApiIntegrationTest extends AreaControllerTestBase {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Add the address first: Hestia draws the house from its Street View photo."));
         verify(chatService, never()).startTask(any(), any(), any(), any(), any());
+    }
+
+    // --- the house's looks
+
+    @Test
+    void aLookShowsBesideTheHousesOwnDrawingUntilAMemberTakesItOff() throws Exception {
+        drawnHouse();
+        byte[] ownDrawing = agentGet("/agent/house/picture").andReturn().getResponse().getContentAsByteArray();
+        LocalDate lastDay = LocalDate.now().plusDays(13);
+
+        agentPut("/agent/house/look?name=Christmas&lastDay=" + lastDay, png(320, 160)).andExpect(status().isNoContent());
+
+        getAs(sam, "/house")
+                .andExpect(jsonPath("$.look.name").value("Christmas"))
+                .andExpect(jsonPath("$.look.lastDay").value(lastDay.toString()))
+                .andExpect(jsonPath("$.look.madeAt").isNotEmpty());
+        getAs(sam, "/house/look/picture").andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_PNG));
+        getAs(sam, "/house/picture").andExpect(content().bytes(ownDrawing));
+
+        deleteAs(sam, "/house/look").andExpect(status().isNoContent());
+
+        getAs(alex, "/house").andExpect(jsonPath("$.look").doesNotExist());
+        getAs(alex, "/house/picture").andExpect(content().bytes(ownDrawing));
+    }
+
+    @Test
+    void aLookEndsAfterItsLastDayAndOneWithNoLastDayStays() throws Exception {
+        drawnHouse();
+        agentPut("/agent/house/look?name=Christmas&lastDay=" + LocalDate.now().minusDays(2), png(320, 160))
+                .andExpect(status().isBadRequest());
+        agentPut("/agent/house/look?name=Pirates", png(320, 160)).andExpect(status().isNoContent());
+        UUID house = houses.findByHousehold(alex.getFamilyGroup()).orElseThrow().getId();
+
+        LocalDate farAway = LocalDate.now().plusYears(5);
+        assertThat(looks.findShownOn(house, farAway)).get().returns("Pirates", HouseLookView::name);
+        agentPut("/agent/house/look?name=Christmas&lastDay=" + LocalDate.now().plusDays(1), png(320, 160));
+        assertThat(looks.findShownOn(house, LocalDate.now().plusDays(1))).get().returns("Christmas", HouseLookView::name);
+        assertThat(looks.findShownOn(house, LocalDate.now().plusDays(2))).isEmpty();
+    }
+
+    @Test
+    void aNewDrawingOfTheHouseTakesTheOldLookOff() throws Exception {
+        drawnHouse();
+        agentPut("/agent/house/look?name=Christmas", png(320, 160));
+
+        agentPut("/agent/house/picture", png(800, 400)).andExpect(status().isNoContent());
+
+        getAs(alex, "/house").andExpect(jsonPath("$.look").doesNotExist());
+    }
+
+    @Test
+    void aMemberAsksForALookInTheirOwnWordsOnceTheHouseIsDrawn() throws Exception {
+        putAs(alex, "/house", HOME);
+        clearInvocations(chatService);
+        postAs(alex, "/house/look/draw", Map.of("look", "Christmas"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("The house has no drawing yet. Draw the house first."));
+        verify(chatService, never()).startTask(any(), any(), any(), any(), any());
+        agentPut("/agent/house/picture", png(800, 400));
+
+        postAs(alex, "/house/look/draw", Map.of("look", "Christmas, with a snowman")).andExpect(status().isAccepted());
+
+        verify(chatService).startTask(any(), eq(ChatTask.HOUSE_LOOK), eq("Dress up our house: Christmas, with a snowman"),
+                argThat(brief -> brief.contains("[Hestia guide: house-look]")
+                        && brief.endsWith("The member asks for: Christmas, with a snowman")), any());
+    }
+
+    private void drawnHouse() throws Exception {
+        putAs(alex, "/house", HOME);
+        agentPut("/agent/house/picture", png(640, 320)).andExpect(status().isNoContent());
     }
 
     private ResultActions attach(String vehicleId, byte[] picture) throws Exception {
