@@ -6,6 +6,7 @@ import com.harding.hestia.entity.discovery.DiscoveryStep;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.properties.AgentProperties;
 import com.harding.hestia.repository.DiscoveryStepRepository;
+import com.harding.hestia.service.agent.HouseholdAgents;
 import com.harding.hestia.service.chat.ChatService;
 import com.harding.hestia.service.mail.HouseholdMailService;
 import com.harding.hestia.service.mail.MailConnectionService;
@@ -55,16 +56,18 @@ public class DiscoveryService {
     private final HouseholdMailService householdMail;
     private final DiscoveryStepRepository steps;
     private final AgentGuides guides;
+    private final HouseholdAgents agents;
     private final AgentProperties properties;
 
     public DiscoveryService(ChatService chatService, MailConnectionService mailConnections,
                             HouseholdMailService householdMail, DiscoveryStepRepository steps, AgentGuides guides,
-                            AgentProperties properties) {
+                            HouseholdAgents agents, AgentProperties properties) {
         this.chatService = chatService;
         this.mailConnections = mailConnections;
         this.householdMail = householdMail;
         this.steps = steps;
         this.guides = guides;
+        this.agents = agents;
         this.properties = properties;
     }
 
@@ -93,6 +96,7 @@ public class DiscoveryService {
         if (member.getFamilyGroup() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Join a household before Hestia fills its areas.");
         }
+        agents.requireAgentFor(member);
         if (mailConnections.connectionOf(member).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Connect your inbox before Hestia looks through it.");
         }
@@ -112,7 +116,7 @@ public class DiscoveryService {
     @Scheduled(fixedDelayString = "${hestia.discovery.advance-interval-ms:30000}")
     @Transactional
     public void advanceAll() {
-        steps.findMembersWithWaitingSteps().forEach(this::advance);
+        steps.findMembersWithWaitingSteps().stream().filter(agents::serves).forEach(this::advance);
     }
 
     private void advance(AppUser member) {

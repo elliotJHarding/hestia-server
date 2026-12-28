@@ -1,5 +1,7 @@
 package com.harding.hestia.controller;
 
+import com.harding.hestia.util.TestAgents;
+import static org.mockito.Mockito.verifyNoInteractions;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.harding.hestia.base.BaseControllerTest;
 import com.harding.hestia.entity.chat.ChatConversation;
@@ -69,12 +71,15 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
     @Autowired
     private AgentReplyWorker replyWorker;
 
+    @Autowired
+    private TestAgents agents;
+
     private AppUser alex;
 
     @BeforeEach
     void setUp() {
         super.baseSetUp();
-        alex = createTestUser(uniqueEmail("alex"), "Alex");
+        alex = createTestUserWithFamily(uniqueEmail("alex"), "Alex", createTestFamilyGroup("Alex"));
     }
 
     @Test
@@ -120,9 +125,9 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
         awaitReply(chat, alex);
 
         String contextId = "hestia-chat-" + chat;
-        verify(a2aClient).sendMessage(eq(contextId), anyString(),
+        verify(a2aClient).sendMessage(any(), eq(contextId), anyString(),
                 firstMessage("Member: Alex. Area: insurance", "Find our renewal"));
-        verify(a2aClient).sendMessage(eq(contextId), anyString(), eq("Thanks"));
+        verify(a2aClient).sendMessage(any(), eq(contextId), anyString(), eq("Thanks"));
     }
 
     @Test
@@ -136,7 +141,7 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
         send(chat, sam, "When is Biscuit's jab?");
         awaitReply(chat, sam);
 
-        verify(a2aClient).sendMessage(anyString(), anyString(), firstMessage(
+        verify(a2aClient).sendMessage(any(), anyString(), anyString(), firstMessage(
                 "Member: Sam. Area: pets, which you made: Pets. Its purpose: Keep track of the pets", "When is Biscuit's jab?"));
     }
 
@@ -151,13 +156,13 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
         send(chat, sam, "Who did it last year?");
         awaitReply(chat, sam);
 
-        verify(a2aClient).sendMessage(anyString(), anyString(), firstMessage(
+        verify(a2aClient).sendMessage(any(), anyString(), anyString(), firstMessage(
                 "Member: Sam. About the todo %s, “Book an eye test”".formatted(todo), "Who did it last year?"));
     }
 
     @Test
     void theChatContextIsSentAgainWhenTheFirstMessageFailed() throws Exception {
-        given(a2aClient.sendMessage(any(), any(), any()))
+        given(a2aClient.sendMessage(any(), any(), any(), any()))
                 .willThrow(new AgentUnavailableException("connection refused"))
                 .willReturn(completed("Hello Alex."));
         UUID chat = startChat(alex, null);
@@ -167,26 +172,46 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
         send(chat, alex, "Hello again");
         awaitReply(chat, alex);
 
-        verify(a2aClient).sendMessage(anyString(), anyString(),
+        verify(a2aClient).sendMessage(any(), anyString(), anyString(),
                 firstMessage("Member: Alex. Area: none", "Hello again"));
     }
 
     @Test
     void anUnreachableAgentGivesAFailedReply() throws Exception {
-        given(a2aClient.sendMessage(any(), any(), any())).willThrow(new AgentUnavailableException("connection refused"));
+        given(a2aClient.sendMessage(any(), any(), any(), any())).willThrow(new AgentUnavailableException("connection refused"));
         UUID chat = startChat(alex, null);
 
         send(chat, alex, "Hello");
 
         awaitReply(chat, alex)
                 .andExpect(jsonPath("$.messages[1].status").value("FAILED"))
-                .andExpect(jsonPath("$.messages[1].text", startsWith("Hestia is not reachable")));
+                .andExpect(jsonPath("$.messages[1].text", startsWith("Your agent didn’t answer")));
+    }
+
+    @Test
+    void aMemberWhoseHouseholdHasNoAgentReachesNoAgent() throws Exception {
+        agents.takeFrom(alex.getFamilyGroup());
+        UUID chat = startChat(alex, null);
+
+        send(chat, alex, "What is in the inbox?").andExpect(status().isConflict());
+
+        mockMvc.perform(authenticatedGet(chatUrl(chat), alex)).andExpect(jsonPath("$.messages.length()").value(0));
+        verifyNoInteractions(a2aClient);
+    }
+
+    @Test
+    void aMemberWithNoHouseholdReachesNoAgent() throws Exception {
+        AppUser robin = createTestUser(uniqueEmail("robin"), "Robin");
+
+        send(startChat(robin, null), robin, "What is in the inbox?").andExpect(status().isConflict());
+
+        verifyNoInteractions(a2aClient);
     }
 
     @Test
     void aSecondMessageMustWaitForTheReply() throws Exception {
         CountDownLatch agentBusy = new CountDownLatch(1);
-        given(a2aClient.sendMessage(any(), any(), any())).willAnswer(invocation -> {
+        given(a2aClient.sendMessage(any(), any(), any(), any())).willAnswer(invocation -> {
             agentBusy.await(REPLY_WAIT.toSeconds(), TimeUnit.SECONDS);
             return completed("Done.");
         });
@@ -215,7 +240,7 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
     }
 
     private void agentReplies(String text) {
-        given(a2aClient.sendMessage(any(), any(), any())).willReturn(completed(text));
+        given(a2aClient.sendMessage(any(), any(), any(), any())).willReturn(completed(text));
     }
 
     private static A2aTask completed(String text) {

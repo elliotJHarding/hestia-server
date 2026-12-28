@@ -69,21 +69,13 @@ public class FamilyGroupController {
         return familyGroup.getUuid();
     }
 
-    /** The household's uuid is its invite code. A member of another household cannot join: their data would stay behind. */
+    /**
+     * App versions up to 0.5.0 join with the household's uuid. That code never ran out, so it does not work any more:
+     * people join with an invite ({@link HouseholdController}).
+     */
     @PostMapping("/familyGroup/{uuid}")
-    FamilyGroupDto joinFamilyGroup(@PathVariable UUID uuid, @AuthenticationPrincipal AppUser user) {
-        AppUser appUser = appUserRepository.findByUsername(user.getUsername());
-        FamilyGroup household = familyGroupRepository.findById(uuid)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No household has this code"));
-
-        FamilyGroup current = appUser.getFamilyGroup();
-        if (nonNull(current) && !current.getUuid().equals(uuid)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "You are already in another household");
-        }
-
-        appUser.setFamilyGroup(household);
-        appUserRepository.save(appUser);
-        return getFamilyGroup(appUser);
+    void joinFamilyGroup(@PathVariable UUID uuid) {
+        throw new ResponseStatusException(HttpStatus.GONE, "This code does not work any more. Ask for an invite link.");
     }
 
 }

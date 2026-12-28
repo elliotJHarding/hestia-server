@@ -55,7 +55,7 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
 
     @Test
     void theAgentGetsNewMailAsOneBatchAndTheMemberSeesItsSummary() throws Exception {
-        given(agent.sendMessage(any(), any(), any())).willReturn(completed("Saved the new MOT date."));
+        given(agent.sendMessage(any(), any(), any(), any())).willReturn(completed("Saved the new MOT date."));
         newMail("m1", "m2");
 
         mailTriage.advanceAll();
@@ -71,6 +71,17 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
     }
 
     @Test
+    void mailWaitsWhileTheHouseholdHasNoAgent() throws Exception {
+        agents.takeFrom(household);
+        newMail("m1");
+
+        mailTriage.advanceAll();
+
+        assertThat(mailTriage.triagesOf(alex)).isEmpty();
+        verifyNoInteractions(agent);
+    }
+
+    @Test
     void theAgentDoesNotRunWithoutNewMail() throws Exception {
         newMail();
 
@@ -81,7 +92,7 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
 
     @Test
     void aMessageGoesToTheAgentOnceEvenWhenGmailGivesItAgain() throws Exception {
-        given(agent.sendMessage(any(), any(), any())).willReturn(completed("Nothing to do."));
+        given(agent.sendMessage(any(), any(), any(), any())).willReturn(completed("Nothing to do."));
         newMail("m1");
         mailTriage.advanceAll();
         awaitTriage(MailTriage.Status.DONE);
@@ -122,7 +133,7 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
 
     @Test
     void anUnreachableAgentLosesNoMail() throws Exception {
-        given(agent.sendMessage(any(), any(), any()))
+        given(agent.sendMessage(any(), any(), any(), any()))
                 .willThrow(new AgentUnavailableException("connection refused"))
                 .willReturn(completed("Nothing to do."));
         newMail("m1");
@@ -137,7 +148,7 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
 
     @Test
     void aBatchThatTheAgentFailsThreeTimesEndsSoThatNewerMailGoesOn() throws Exception {
-        given(agent.sendMessage(any(), any(), any())).willReturn(new A2aTask("t", "TASK_STATE_FAILED", null));
+        given(agent.sendMessage(any(), any(), any(), any())).willReturn(new A2aTask("t", "TASK_STATE_FAILED", null));
         newMail("m1");
         for (MailTriage.Status after : List.of(MailTriage.Status.RETRY, MailTriage.Status.RETRY, MailTriage.Status.FAILED)) {
             mailTriage.advanceAll();
@@ -145,7 +156,7 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
         }
 
         assertThat(messageIdsSent()).as("a new try needs a new id").doesNotHaveDuplicates().hasSize(3);
-        given(agent.sendMessage(any(), any(), any())).willReturn(completed("Nothing to do."));
+        given(agent.sendMessage(any(), any(), any(), any())).willReturn(completed("Nothing to do."));
         newMail("m2");
         mailTriage.advanceAll();
         awaitTriage(MailTriage.Status.DONE);
@@ -153,7 +164,7 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
 
     @Test
     void aTriageThatAServerRestartStoppedContinuesWithTheSameAgentTask() throws Exception {
-        given(agent.sendMessage(any(), any(), any())).willReturn(completed("Nothing to do."));
+        given(agent.sendMessage(any(), any(), any(), any())).willReturn(completed("Nothing to do."));
         MailTriage stopped = triages.save(new MailTriage(alex, 1, Instant.now()));
 
         mailTriage.advanceAll();
@@ -274,7 +285,7 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
     }
 
     private void theAgentAdds(AgentTodoInput todo) {
-        given(agent.sendMessage(any(), any(), any())).willAnswer(call -> {
+        given(agent.sendMessage(any(), any(), any(), any())).willAnswer(call -> {
             todos.addFromAgent(household.getUuid(), todo);
             return completed("Added a todo.");
         });
@@ -288,11 +299,11 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
     }
 
     private List<String> messageIdsSent() {
-        return sent(1);
+        return sent(2);
     }
 
     private List<String> briefsSent() {
-        return sent(2);
+        return sent(3);
     }
 
     private List<String> sent(int argument) {

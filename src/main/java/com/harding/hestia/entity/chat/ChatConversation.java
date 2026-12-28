@@ -1,5 +1,6 @@
 package com.harding.hestia.entity.chat;
 
+import com.harding.hestia.service.crypto.EncryptedTextConverter;
 import com.harding.hestia.entity.area.Todo;
 import com.harding.hestia.entity.user.AppUser;
 import jakarta.persistence.*;
@@ -29,6 +30,8 @@ public class ChatConversation {
     /** The area the chat belongs to, for example "insurance". Null for no area. */
     private String area;
 
+    @Convert(converter = EncryptedTextConverter.class)
+    @Column(columnDefinition = "text")
     private String title;
 
     /** The todo that the chat is about. Null for none. Not a link: a member can delete the todo and keep the chat. */

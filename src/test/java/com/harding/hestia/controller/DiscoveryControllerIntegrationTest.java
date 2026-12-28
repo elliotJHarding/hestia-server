@@ -1,5 +1,6 @@
 package com.harding.hestia.controller;
 
+import com.harding.hestia.util.TestAgents;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.harding.hestia.base.BaseControllerTest;
 import com.harding.hestia.entity.mail.MailAccess;
@@ -60,13 +61,16 @@ class DiscoveryControllerIntegrationTest extends BaseControllerTest {
     @Autowired
     private DiscoveryService discoveryService;
 
+    @Autowired
+    private TestAgents agents;
+
     private AppUser sam;
 
     @BeforeEach
     void setUp() {
         super.baseSetUp();
         sam = createTestUserWithFamily(uniqueEmail("sam"), "Sam", createTestFamilyGroup("Harding"));
-        given(a2aClient.sendMessage(any(), any(), any()))
+        given(a2aClient.sendMessage(any(), any(), any(), any()))
                 .willReturn(completed("Found 1 car."));
     }
 
@@ -83,13 +87,23 @@ class DiscoveryControllerIntegrationTest extends BaseControllerTest {
                 .andExpect(jsonPath("$.steps[1].status").value("WAITING"))
                 .andExpect(jsonPath("$.steps[1].conversationId").doesNotExist());
 
-        verify(a2aClient, timeout(5_000)).sendMessage(anyString(), anyString(), argThat(text -> allOf(
+        verify(a2aClient, timeout(5_000)).sendMessage(any(), anyString(), anyString(), argThat(text -> allOf(
                 startsWith("[Hestia app chat. Member: Sam. Area: cars.]"),
                 containsString("Discovery task for the Cars area (guide topic \"cars\")"),
                 containsString("Give search_mail member \"Sam\""),
                 containsString("Use at most 12 searches and 40 reads"),
                 containsString("[Hestia guide: discovery]"),
                 containsString("[Hestia guide: cars]")).matches(text)));
+    }
+
+    @Test
+    void aHouseholdWithNoAgentCannotStart() throws Exception {
+        connectInbox(sam);
+        agents.takeFrom(sam.getFamilyGroup());
+
+        mockMvc.perform(authenticatedPost("/discovery", sam)).andExpect(status().isConflict());
+
+        verifyNoInteractions(a2aClient);
     }
 
     @Test
@@ -105,7 +119,7 @@ class DiscoveryControllerIntegrationTest extends BaseControllerTest {
     @Test
     void theNextStepWaitsWhileTheStepBeforeItWorks() throws Exception {
         CountDownLatch agentIsReplying = new CountDownLatch(1);
-        given(a2aClient.sendMessage(any(), any(), any())).willAnswer(call -> {
+        given(a2aClient.sendMessage(any(), any(), any(), any())).willAnswer(call -> {
             agentIsReplying.await(5, TimeUnit.SECONDS);
             return completed("Found 1 car.");
         });
@@ -131,7 +145,7 @@ class DiscoveryControllerIntegrationTest extends BaseControllerTest {
 
         // The agent mock replies at once, so the step can already be DONE: it has started.
         assertThat(stepStatus(1)).isNotEqualTo("WAITING");
-        verify(a2aClient, timeout(5_000)).sendMessage(eq("hestia-chat-" + stepConversation(1)), anyString(),
+        verify(a2aClient, timeout(5_000)).sendMessage(any(), eq("hestia-chat-" + stepConversation(1)), anyString(),
                 argThat(text -> text.contains("Discovery task for the Insurance area")));
     }
 

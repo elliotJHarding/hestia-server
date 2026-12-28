@@ -1,5 +1,7 @@
 package com.harding.hestia.base;
 
+import com.harding.hestia.util.TestAgents;
+import org.springframework.context.annotation.Import;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.harding.hestia.repository.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +28,7 @@ import org.testcontainers.utility.DockerImageName;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Transactional
+@Import(TestAgents.Config.class)
 public abstract class BaseIntegrationTest {
 
     @LocalServerPort

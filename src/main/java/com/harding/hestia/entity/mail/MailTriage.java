@@ -1,5 +1,6 @@
 package com.harding.hestia.entity.mail;
 
+import com.harding.hestia.service.crypto.EncryptedTextConverter;
 import com.harding.hestia.entity.user.AppUser;
 import jakarta.persistence.*;
 
@@ -51,7 +52,8 @@ public class MailTriage {
 
     private Instant finishedAt;
 
-    @Column(length = MAX_SUMMARY)
+    @Convert(converter = EncryptedTextConverter.class)
+    @Column(columnDefinition = "text")
     private String summary;
 
     /** True from the end of the triage until the member's phone was told of its urgent todos, if any. */

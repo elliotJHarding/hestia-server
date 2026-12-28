@@ -1,5 +1,6 @@
 package com.harding.hestia.service.agent;
 
+import com.harding.hestia.service.crypto.Secrets;
 import com.harding.hestia.entity.agent.AgentToken;
 import com.harding.hestia.entity.agent.AgentTokenClass;
 import com.harding.hestia.entity.user.AppUser;
@@ -10,12 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,7 +20,6 @@ import java.util.UUID;
 public class AgentTokenService {
 
     private static final String TOKEN_PREFIX = "hst_";
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final AgentTokenRepository repository;
 
@@ -39,8 +33,13 @@ public class AgentTokenService {
 
     @Transactional
     public IssuedToken issue(AppUser member, AgentTokenClass tokenClass) {
-        String secret = TOKEN_PREFIX + randomText();
-        AgentToken token = repository.save(new AgentToken(householdOf(member), tokenClass, hash(secret), member));
+        return issue(householdOf(member), tokenClass, member);
+    }
+
+    @Transactional
+    public IssuedToken issue(FamilyGroup household, AgentTokenClass tokenClass, AppUser createdBy) {
+        String secret = TOKEN_PREFIX + Secrets.random();
+        AgentToken token = repository.save(new AgentToken(household, tokenClass, Secrets.hash(secret), createdBy));
         return new IssuedToken(token, secret);
     }
 
@@ -59,7 +58,7 @@ public class AgentTokenService {
 
     @Transactional(readOnly = true)
     public Optional<AgentToken> find(String secret) {
-        return repository.findByTokenHash(hash(secret));
+        return repository.findByTokenHash(Secrets.hash(secret));
     }
 
     private static FamilyGroup householdOf(AppUser member) {
@@ -68,20 +67,5 @@ public class AgentTokenService {
                     "Agent tokens belong to a household. Create or join a household first.");
         }
         return member.getFamilyGroup();
-    }
-
-    private static String randomText() {
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
-
-    private static String hash(String secret) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(secret.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is not available", e);
-        }
     }
 }

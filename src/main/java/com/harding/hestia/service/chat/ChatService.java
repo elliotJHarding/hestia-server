@@ -11,6 +11,7 @@ import com.harding.hestia.repository.ChatMessageRepository;
 import com.harding.hestia.repository.CustomAreaRepository;
 import com.harding.hestia.repository.TodoRepository;
 import com.harding.hestia.service.chat.AgentReplyWorker.AgentRequest;
+import com.harding.hestia.service.agent.HouseholdAgents;
 import com.harding.hestia.service.mcp.AgentGuides;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -34,6 +35,7 @@ public class ChatService {
     private final CustomAreaRepository customAreaRepository;
     private final TodoRepository todoRepository;
     private final AgentGuides guides;
+    private final HouseholdAgents agents;
     private final AgentProperties properties;
 
     public ChatService(ChatConversationRepository conversationRepository,
@@ -42,8 +44,10 @@ public class ChatService {
                        CustomAreaRepository customAreaRepository,
                        TodoRepository todoRepository,
                        AgentGuides guides,
+                       HouseholdAgents agents,
                        AgentProperties properties) {
         this.guides = guides;
+        this.agents = agents;
         this.properties = properties;
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
@@ -119,6 +123,7 @@ public class ChatService {
 
     private ChatConversation send(AppUser member, ChatConversation conversation, String shownText, String agentText,
                                   Duration maxWait) {
+        agents.requireAgentFor(member);
         if (conversation.isAwaitingReply()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Hestia is still replying to your last message");
         }
@@ -127,6 +132,7 @@ public class ChatService {
         ChatMessage pendingReply = messageRepository.save(conversation.addPendingAgentReply());
 
         AgentRequest request = new AgentRequest(
+                member.getFamilyGroup().getUuid(),
                 pendingReply.getId(),
                 conversation.a2aContextId(),
                 "hestia-msg-" + memberMessage.getId(),

@@ -7,6 +7,7 @@ import com.harding.hestia.repository.AccessTokenRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -55,6 +56,14 @@ class GoogleAuthServiceTest {
         service.storeCredential(tokenResponse("second-access", "new-refresh"), USER);
 
         assertEquals("new-refresh", service.flow.loadCredential(USER).getRefreshToken());
+    }
+
+    @Test
+    void storeCredential_storesNothing_whenTheSignInOnlySaysWhoTheMemberIs() throws Exception {
+        service.storeCredential(tokenResponse("access", "refresh")
+                .setScope("openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile"), USER);
+
+        assertNull(service.flow.loadCredential(USER));
     }
 
     private static TokenResponse tokenResponse(String accessToken, String refreshToken) {

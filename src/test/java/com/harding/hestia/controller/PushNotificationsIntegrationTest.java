@@ -61,7 +61,7 @@ class PushNotificationsIntegrationTest extends BaseControllerTest {
     @BeforeEach
     void setUp() {
         super.baseSetUp();
-        alex = createTestUser(uniqueEmail("alex"), "Alex");
+        alex = createTestUserWithFamily(uniqueEmail("alex"), "Alex", createTestFamilyGroup("Alex"));
         phone = "fcm-" + UUID.randomUUID();
         given(pushSender.send(any(), any())).willReturn(Set.of());
     }
@@ -82,7 +82,7 @@ class PushNotificationsIntegrationTest extends BaseControllerTest {
 
     @Test
     void aFailedReplyNamesTheQuestionThatHasNoAnswer() throws Exception {
-        given(a2aClient.sendMessage(any(), any(), any())).willThrow(new AgentUnavailableException("connection refused"));
+        given(a2aClient.sendMessage(any(), any(), any(), any())).willThrow(new AgentUnavailableException("connection refused"));
         register(alex, phone);
 
         UUID chat = chatWith(alex, "Hello");
@@ -105,7 +105,7 @@ class PushNotificationsIntegrationTest extends BaseControllerTest {
     @Test
     void aChatThatWasOpenBeforeTheReplyCameStillNotifies() throws Exception {
         CountDownLatch agentMayReply = new CountDownLatch(1);
-        given(a2aClient.sendMessage(any(), any(), any())).willAnswer(call -> {
+        given(a2aClient.sendMessage(any(), any(), any(), any())).willAnswer(call -> {
             agentMayReply.await();
             return completed("Your renewal is on 14 January.");
         });
@@ -192,7 +192,7 @@ class PushNotificationsIntegrationTest extends BaseControllerTest {
     }
 
     private void agentReplies(String text) {
-        given(a2aClient.sendMessage(any(), any(), any())).willReturn(completed(text));
+        given(a2aClient.sendMessage(any(), any(), any(), any())).willReturn(completed(text));
     }
 
     private static PushMessage notice(UUID chat, String title, String body) {

@@ -24,6 +24,8 @@ import java.io.IOException;
 import java.net.URLDecoder;
 import java.security.GeneralSecurityException;
 import java.util.List;
+import java.util.stream.Stream;
+import java.util.Set;
 import java.util.Map;
 
 import static java.util.Objects.isNull;
@@ -42,6 +44,9 @@ public class GoogleAuthService {
             "https://www.googleapis.com/auth/cloud-platform",
             "https://www.googleapis.com/auth/generative-language.retriever"
     );
+    /** What Google lists for a sign-in that asks only for openid, email and profile. */
+    private static final Set<String> IDENTITY_SCOPES = Set.of("openid", "email", "profile",
+            "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/userinfo.profile");
     private static final JsonFactory JSON_FACTORY = GsonFactory.getDefaultInstance();
     private final PersistedDataStoreFactory persistedDataStoreFactory;
     private final AccessTokenRepository accessTokenRepository;
@@ -149,16 +154,24 @@ public class GoogleAuthService {
      * keyed by user email. Used by the web auth-code login so the single code
      * exchange is not repeated.
      * <p>
-     * A sign-in asks for fewer scopes than the mail and calendar consents, and brings no refresh token when a
-     * grant exists. The stored grant then stays as it is: the sign-in's access token would cut off the inbox
-     * and the calendar until it expires.
+     * A sign-in asks only who the member is, so it opens no data and nothing is stored. App versions up to 0.5.0 also
+     * ask for the calendar. Such a sign-in brings no refresh token when a grant exists, and the stored grant then
+     * stays as it is: the sign-in's access token would cut off the inbox and the calendar until it expires.
      */
     public void storeCredential(TokenResponse response, String userId) throws IOException {
+        if (opensNoData(response)) {
+            return;
+        }
         Credential stored = flow.loadCredential(userId);
         if (isNull(response.getRefreshToken()) && nonNull(stored) && nonNull(stored.getRefreshToken())) {
             return;
         }
         storeKeepingRefreshToken(response, userId);
+    }
+
+    private static boolean opensNoData(TokenResponse response) {
+        return nonNull(response.getScope())
+                && Stream.of(response.getScope().split(" ")).allMatch(IDENTITY_SCOPES::contains);
     }
 
     /**

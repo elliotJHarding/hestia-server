@@ -13,6 +13,7 @@ import com.harding.hestia.repository.MailTriageRepository;
 import com.harding.hestia.repository.MailWatchRepository;
 import com.harding.hestia.service.agent.A2aTask;
 import com.harding.hestia.service.agent.AgentTasks;
+import com.harding.hestia.service.agent.HouseholdAgents;
 import com.harding.hestia.service.area.TodoService;
 import com.harding.hestia.service.mcp.AgentGuides;
 import com.harding.hestia.service.push.PushNotifications;
@@ -73,6 +74,7 @@ public class MailTriageService {
     private final HouseholdMailService householdMail;
     private final TodoService todos;
     private final AgentTasks agentTasks;
+    private final HouseholdAgents agents;
     private final AgentGuides guides;
     private final PushNotifications notifications;
     private final QuietHours quietHours;
@@ -86,7 +88,8 @@ public class MailTriageService {
 
     public MailTriageService(MailWatchRepository watches, IncomingMailRepository incomingMail,
                              MailTriageRepository triages, ChatMessageRepository chatMessages,
-                             HouseholdMailService householdMail, TodoService todos, AgentTasks agentTasks, AgentGuides guides,
+                             HouseholdMailService householdMail, TodoService todos, AgentTasks agentTasks,
+                             HouseholdAgents agents, AgentGuides guides,
                              PushNotifications notifications, QuietHours quietHours, TaskExecutor taskExecutor,
                              TransactionTemplate transaction, ObjectMapper objectMapper,
                              @Value("${hestia.mail-triage.interval-minutes:15}") int intervalMinutes) {
@@ -97,6 +100,7 @@ public class MailTriageService {
         this.householdMail = householdMail;
         this.todos = todos;
         this.agentTasks = agentTasks;
+        this.agents = agents;
         this.guides = guides;
         this.notifications = notifications;
         this.quietHours = quietHours;
@@ -131,7 +135,7 @@ public class MailTriageService {
 
     private Optional<UUID> startIfDue(AppUser member, Instant now) {
         FamilyGroup household = member.getFamilyGroup();
-        if (household == null || isAgentBusy(household)) {
+        if (!agents.serves(member) || isAgentBusy(household)) {
             return Optional.empty();
         }
         Instant intervalAgo = now.minus(interval);
@@ -168,14 +172,14 @@ public class MailTriageService {
         }
     }
 
-    private record AgentRequest(String contextId, String messageId, String brief) {
+    private record AgentRequest(UUID householdId, String contextId, String messageId, String brief) {
     }
 
     private void run(UUID triageId) {
         try {
             Optional<AgentRequest> request = transaction.execute(status -> triages.findById(triageId).map(this::requestFor));
             if (request.isPresent()) {
-                A2aTask task = agentTasks.run(request.get().contextId(), request.get().messageId(), request.get().brief(), MAX_WAIT);
+                A2aTask task = agentTasks.run(request.get().householdId(), request.get().contextId(), request.get().messageId(), request.get().brief(), MAX_WAIT);
                 update(triageId, triage -> {
                     if (task.isCompleted()) {
                         triage.done(task.replyText(), Instant.now());
@@ -202,7 +206,7 @@ public class MailTriageService {
         List<IncomingMail> mail = incomingMail.findAllByTriageOrderByReceivedAt(triage);
         String brief = guides.forTask(BRIEF.formatted(triage.getMember().getPublicDetails().getName(), mail.size(), MAX_SEARCHES,
                 mail.stream().map(this::line).collect(Collectors.joining("\n"))), "mail-triage");
-        return new AgentRequest(triage.a2aContextId(), triage.a2aMessageId(), brief);
+        return new AgentRequest(triage.getMember().getFamilyGroup().getUuid(), triage.a2aContextId(), triage.a2aMessageId(), brief);
     }
 
     /** JSON, so that a subject cannot look like a part of the brief. */

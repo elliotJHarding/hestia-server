@@ -1,5 +1,6 @@
 package com.harding.hestia.entity.chat;
 
+import com.harding.hestia.service.crypto.EncryptedTextConverter;
 import jakarta.persistence.*;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
@@ -19,7 +20,8 @@ public class ChatReplyStep {
     @OnDelete(action = OnDeleteAction.CASCADE)
     private ChatMessage reply;
 
-    @Column(nullable = false)
+    @Convert(converter = EncryptedTextConverter.class)
+    @Column(columnDefinition = "text", nullable = false)
     private String text;
 
     @Column(nullable = false)

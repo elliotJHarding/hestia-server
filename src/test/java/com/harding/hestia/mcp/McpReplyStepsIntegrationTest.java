@@ -80,7 +80,7 @@ class McpReplyStepsIntegrationTest extends BaseControllerTest {
 
     @Test
     void theReplyShowsTheToolCallsOfItsOwnHouseholdOnly() throws Exception {
-        given(a2aClient.sendMessage(any(), any(), any())).willAnswer(invocation -> {
+        given(a2aClient.sendMessage(any(), any(), any(), any())).willAnswer(invocation -> {
             samsAgent.call("list_vehicles", Map.of());
             robinsAgent.call("list_areas", Map.of());
             return new A2aTask(UUID.randomUUID().toString(), "TASK_STATE_COMPLETED", "You have no cars saved.");
@@ -102,7 +102,7 @@ class McpReplyStepsIntegrationTest extends BaseControllerTest {
             seen.add(activityOf(chat));
             return invocation.callRealMethod();
         }).given(vehicles).list(any());
-        given(a2aClient.sendMessage(any(), any(), any())).willAnswer(invocation -> {
+        given(a2aClient.sendMessage(any(), any(), any(), any())).willAnswer(invocation -> {
             seen.add(activityOf(chat));
             samsAgent.call("list_vehicles", Map.of());
             seen.add(activityOf(chat));
@@ -121,7 +121,7 @@ class McpReplyStepsIntegrationTest extends BaseControllerTest {
         UUID chat = startChat(sam);
         List<String> seen = new CopyOnWriteArrayList<>();
         willThrow(new IllegalArgumentException("No such car")).given(vehicles).list(any());
-        given(a2aClient.sendMessage(any(), any(), any())).willAnswer(invocation -> {
+        given(a2aClient.sendMessage(any(), any(), any(), any())).willAnswer(invocation -> {
             assertThat(samsAgent.callTool("list_vehicles", Map.of()).isError()).isTrue();
             seen.add(activityOf(chat));
             return new A2aTask(UUID.randomUUID().toString(), "TASK_STATE_COMPLETED", "I could not look.");

@@ -8,6 +8,7 @@ import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.properties.AgentProperties;
 import com.harding.hestia.repository.MailConnectionRepository;
 import com.harding.hestia.service.auth.google.GoogleAuthService;
+import com.harding.hestia.service.agent.HouseholdAgents;
 import com.harding.hestia.service.chat.ChatService;
 import com.harding.hestia.service.mail.MailConnectionService;
 import com.harding.hestia.service.mcp.AgentGuides;
@@ -35,17 +36,20 @@ public class CalendarConnectionService {
     private final MailConnectionRepository mailConnections;
     private final ChatService chatService;
     private final AgentGuides guides;
+    private final HouseholdAgents agents;
     private final AgentProperties properties;
 
     public CalendarConnectionService(GoogleAuthService googleAuthService, CalendarGateway gateway, HouseholdCalendars calendars,
                                      MailConnectionRepository mailConnections, ChatService chatService,
-                                     AgentGuides guides, AgentProperties properties) {
+                                     AgentGuides guides, HouseholdAgents agents,
+                                     AgentProperties properties) {
         this.googleAuthService = googleAuthService;
         this.gateway = gateway;
         this.calendars = calendars;
         this.mailConnections = mailConnections;
         this.chatService = chatService;
         this.guides = guides;
+        this.agents = agents;
         this.properties = properties;
     }
 
@@ -80,7 +84,7 @@ public class CalendarConnectionService {
     }
 
     private void lookAtNewCalendars(AppUser member) {
-        if (member.getFamilyGroup() == null) {
+        if (!agents.serves(member)) {
             return;
         }
         boolean allKnown = calendars.find(member.getFamilyGroup().getUuid()).calendars().stream()

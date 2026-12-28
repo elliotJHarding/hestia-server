@@ -17,17 +17,22 @@ import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
 /**
- * Talks to the agent as one A2A 1.0 peer, over JSON-RPC.
+ * Talks to each household's own agent as one A2A 1.0 peer, over JSON-RPC.
  * Text only: OpenClaw's A2A channel supports neither streaming nor files.
  */
 @Service
 public class A2aClient {
 
     private final AgentProperties properties;
+    private final HouseholdAgents agents;
+    private final PublicAddresses addresses;
     private final RestClient restClient;
 
-    public A2aClient(AgentProperties properties, RestClient.Builder restClientBuilder) {
+    public A2aClient(AgentProperties properties, HouseholdAgents agents, PublicAddresses addresses,
+                     RestClient.Builder restClientBuilder) {
         this.properties = properties;
+        this.agents = agents;
+        this.addresses = addresses;
 
         HttpClient httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
@@ -44,28 +49,33 @@ public class A2aClient {
      * Starts a task in the conversation that {@code contextId} names. A repeated
      * {@code messageId} returns the existing task, so a retry never starts a second turn.
      */
-    public A2aTask sendMessage(String contextId, String messageId, String text) {
+    public A2aTask sendMessage(UUID householdId, String contextId, String messageId, String text) {
+        return sendMessageTo(agents.connectionOf(householdId), contextId, messageId, text);
+    }
+
+    public A2aTask getTask(UUID householdId, String taskId) {
+        return getTaskFrom(agents.connectionOf(householdId), taskId);
+    }
+
+    /** For a connection that no household uses yet, because its checks still run. */
+    A2aTask sendMessageTo(AgentConnection agent, String contextId, String messageId, String text) {
         Map<String, Object> message = Map.of(
                 "messageId", messageId,
                 "contextId", contextId,
                 "role", "ROLE_USER",
                 "parts", List.of(Map.of("text", text)));
-        return call("SendMessage", Map.of("message", message));
+        return call(agent, "SendMessage", Map.of("message", message));
     }
 
-    public A2aTask getTask(String taskId) {
-        return call("GetTask", Map.of("id", taskId));
+    A2aTask getTaskFrom(AgentConnection agent, String taskId) {
+        return call(agent, "GetTask", Map.of("id", taskId));
     }
 
-    private A2aTask call(String method, Map<String, Object> params) {
-        if (!properties.isConfigured()) {
-            throw new AgentUnavailableException("No agent is connected. Set hestia.agent.a2a-url and hestia.agent.token.");
-        }
-
+    private A2aTask call(AgentConnection agent, String method, Map<String, Object> params) {
         JsonNode response = restClient.post()
-                .uri(properties.getA2aUrl())
+                .uri(addresses.require(agent.a2aUrl()))
                 .contentType(MediaType.APPLICATION_JSON)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getToken())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + agent.token())
                 .headers(headers -> {
                     if (properties.getForwardedFor() != null && !properties.getForwardedFor().isBlank()) {
                         headers.set("X-Forwarded-For", properties.getForwardedFor());

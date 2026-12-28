@@ -1,5 +1,7 @@
 package com.harding.hestia.config.security;
 
+import com.harding.hestia.repository.AppUserRepository;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import com.harding.hestia.config.McpServerConfig;
 import com.harding.hestia.entity.agent.AgentTokenClass;
 import com.harding.hestia.service.agent.AgentTokenService;
@@ -53,6 +55,11 @@ public class WebSecurityConfig {
                 "/units",
                 // Microsoft sends the browser here. It only passes the code on to the signed-in app.
                 "/mail/outlook/callback",
+                // Who sent an invite: the invited person sees it before they sign in. To accept it, they sign in.
+                "/invites/*",
+                // How an agent connects itself. The keys need a pairing code, which a member made.
+                "/agent-setup",
+                "/agent-setup/keys",
                 "/error",
                 "/actuator/health/**"
             )
@@ -103,10 +110,11 @@ public class WebSecurityConfig {
      */
     @Bean
     @Order(3)
-    public SecurityFilterChain sessionSecurityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain sessionSecurityFilterChain(HttpSecurity http, AppUserRepository members) throws Exception {
         http
             .cors(withDefaults())
             .logout(logout -> logout.logoutUrl("/auth/logout"))
+            .addFilterBefore(new SessionMemberFilter(members), BearerTokenAuthenticationFilter.class)
             .authorizeHttpRequests(authorize -> authorize
                 // Health is public in the first chain. The rest (env, heapdump, ...) shows secrets and
                 // decrypted tokens, and any Google account can sign in.

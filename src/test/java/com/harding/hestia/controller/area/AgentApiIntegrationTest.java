@@ -135,15 +135,15 @@ class AgentApiIntegrationTest extends AreaControllerTestBase {
 
     // --- the house
 
-    private static final Map<String, Object> HOME = Map.of("address", "9 Example Close, Wokingham", "postcode", "RG40 1AA");
+    private static final Map<String, Object> HOME = Map.of("address", "12 Example Street, Exampletown", "postcode", "ZZ99 1AA");
     private static final byte[] PHOTO = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
 
     @Test
     void theAgentGetsTheStreetViewPhotoOfTheAddressAndTheDrawingNamesIt() throws Exception {
         putAs(alex, "/house", HOME);
-        when(streetView.panoramaAt("9 Example Close, Wokingham, RG40 1AA"))
+        when(streetView.panoramaAt("12 Example Street, Exampletown, ZZ99 1AA"))
                 .thenReturn(Optional.of(new Panorama("pano-1", "2025-07")));
-        when(streetView.photoAt("9 Example Close, Wokingham, RG40 1AA")).thenReturn(PHOTO);
+        when(streetView.photoAt("12 Example Street, Exampletown, ZZ99 1AA")).thenReturn(PHOTO);
 
         agentGet("/agent/house/street-view")
                 .andExpect(status().isOk())
@@ -182,7 +182,7 @@ class AgentApiIntegrationTest extends AreaControllerTestBase {
         agentGet("/agent/house/street-view")
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.detail").value("Street View is not set up."));
-        getAs(alex, "/house").andExpect(jsonPath("$.address").value("9 Example Close, Wokingham"));
+        getAs(alex, "/house").andExpect(jsonPath("$.address").value("12 Example Street, Exampletown"));
     }
 
     @Test
@@ -198,7 +198,7 @@ class AgentApiIntegrationTest extends AreaControllerTestBase {
     void savingANewOrChangedAddressAsksTheAgentToDrawTheHouse() throws Exception {
         putAs(alex, "/house", HOME);
         putAs(sam, "/house", with(HOME, Map.of("stopcock", "Under the sink")));
-        putAs(sam, "/house", with(HOME, Map.of("postcode", "RG40 1AB")));
+        putAs(sam, "/house", with(HOME, Map.of("postcode", "ZZ99 1AB")));
 
         verify(chatService, times(2)).startTask(any(), eq(ChatTask.HOUSE_PICTURE), eq("Draw a picture of our house."),
                 argThat(brief -> brief.contains("[Hestia guide: house-picture]")), any());

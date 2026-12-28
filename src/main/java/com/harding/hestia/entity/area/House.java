@@ -18,7 +18,7 @@ public class House {
     @JoinColumn(name = "household_uuid", unique = true)
     private FamilyGroup household;
 
-    /** One line, like "9 Example Close, Wokingham". */
+    /** One line, like "12 Example Street, Exampletown". */
     private String address;
     private String postcode;
     private String propertyType;

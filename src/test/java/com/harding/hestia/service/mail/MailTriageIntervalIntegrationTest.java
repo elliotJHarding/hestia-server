@@ -26,7 +26,7 @@ class MailTriageIntervalIntegrationTest extends MailTriageTestBase {
 
     @Test
     void mailThatWaitedForTheIntervalTakesTheNewerMailWithItAndTheNextRunWaitsAgain() throws Exception {
-        given(agent.sendMessage(any(), any(), any())).willReturn(completed("Nothing to do."));
+        given(agent.sendMessage(any(), any(), any(), any())).willReturn(completed("Nothing to do."));
         waitingSince("m1", Duration.ofMinutes(16));
         waitingSince("m2", Duration.ofMinutes(2));
 

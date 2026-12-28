@@ -13,7 +13,7 @@ import java.util.Map;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** A household of Alex and Sam, and Olly from another household. Each test rolls back. */
-abstract class AreaControllerTestBase extends BaseControllerTest {
+public abstract class AreaControllerTestBase extends BaseControllerTest {
 
     protected AppUser alex;
     protected AppUser sam;

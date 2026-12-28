@@ -1,5 +1,6 @@
 package com.harding.hestia.entity.mail;
 
+import com.harding.hestia.service.crypto.EncryptedTextConverter;
 import com.harding.hestia.entity.user.AppUser;
 import jakarta.persistence.*;
 
@@ -24,10 +25,12 @@ public class IncomingMail {
     @Column(name = "message_id", nullable = false)
     private String messageId;
 
-    @Column(length = MAX_HEADER)
+    @Convert(converter = EncryptedTextConverter.class)
+    @Column(columnDefinition = "text")
     private String sender;
 
-    @Column(length = MAX_HEADER)
+    @Convert(converter = EncryptedTextConverter.class)
+    @Column(columnDefinition = "text")
     private String subject;
 
     private Instant receivedAt;

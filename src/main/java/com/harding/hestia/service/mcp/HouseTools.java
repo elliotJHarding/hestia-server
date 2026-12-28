@@ -68,7 +68,7 @@ public class HouseTools implements McpToolSet {
 
     private static Map<String, Object> houseProperties() {
         return Map.ofEntries(
-                entry("address", string("One line, like '9 Example Close, Wokingham'. No postcode.")),
+                entry("address", string("One line, like '12 Example Street, Exampletown'. No postcode.")),
                 entry("postcode", string("The postcode.")),
                 entry("propertyType", string("Like 'Detached house' or 'Ground floor flat'.")),
                 entry("bedrooms", integer("The number of bedrooms.")),
@@ -76,7 +76,7 @@ public class HouseTools implements McpToolSet {
                 entry("tenure", oneOf("Whether the household owns or rents it.", Tenure.values())),
                 entry("since", date("When the household moved in.")),
                 entry("councilTaxBand", string("The council tax band: one letter, A to I.")),
-                entry("council", string("The council, like 'Wokingham Borough Council'.")),
+                entry("council", string("The council, like 'Exampletown Council'.")),
                 entry("energyRating", string("The EPC rating: one letter, A to G.")),
                 entry("energyScore", integer("The EPC score, 1 to 100.")),
                 entry("energyValidUntil", date("When the EPC runs out.")),

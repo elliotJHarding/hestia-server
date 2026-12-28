@@ -3,20 +3,17 @@ package com.harding.hestia.properties;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+
 /**
- * Connection to the household's agent (OpenClaw) over its A2A JSON-RPC endpoint.
- *
- * One agent for the whole server until households register their own gateway.
+ * How the server talks to the households' agents over A2A JSON-RPC. The connections themselves are not here: each
+ * household connects its own agent (HouseholdAgent).
  */
 @Component
 @ConfigurationProperties(prefix = "hestia.agent")
 public class AgentProperties {
 
-    /** The agent's A2A JSON-RPC endpoint, for example https://host/a2a/v1. */
-    private String a2aUrl;
-
-    /** The bearer token that the agent expects from this server as an A2A peer. */
-    private String token;
+    /** Only for a local server, whose agent answers on this computer. In production, a member could reach the cluster. */
+    private boolean allowPrivateAddresses = false;
 
     /**
      * Client address to send as X-Forwarded-For. Only for a local tunnel: OpenClaw refuses
@@ -35,14 +32,8 @@ public class AgentProperties {
     /** Discovery reads many emails, so its one reply may take longer than a chat reply. */
     private int maxDiscoveryWaitSeconds = 1_800;
 
-    public boolean isConfigured() {
-        return a2aUrl != null && !a2aUrl.isBlank() && token != null && !token.isBlank();
-    }
-
-    public String getA2aUrl() { return a2aUrl; }
-    public void setA2aUrl(String a2aUrl) { this.a2aUrl = a2aUrl; }
-    public String getToken() { return token; }
-    public void setToken(String token) { this.token = token; }
+    public boolean isAllowPrivateAddresses() { return allowPrivateAddresses; }
+    public void setAllowPrivateAddresses(boolean allowPrivateAddresses) { this.allowPrivateAddresses = allowPrivateAddresses; }
     public String getForwardedFor() { return forwardedFor; }
     public void setForwardedFor(String forwardedFor) { this.forwardedFor = forwardedFor; }
     public int getReplyTimeoutSeconds() { return replyTimeoutSeconds; }

@@ -420,15 +420,15 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
     @Test
     void theAgentFillsTheHouseButKeepsWhatAMemberWrote() {
         assertThat(agent.call("get_house", Map.of()).isNull()).isTrue();
-        houses.save(household.getUuid(), objectMapper.convertValue(Map.of("address", "9 Example Close, Wokingham",
+        houses.save(household.getUuid(), objectMapper.convertValue(Map.of("address", "12 Example Street, Exampletown",
                 "stopcock", "Under the kitchen sink"), HouseInput.class), Actor.member(alex));
 
         agent.call("save_house", Map.of("stopcock", "In the garage", "councilTaxBand", "E",
-                "council", "Wokingham Borough Council"));
+                "council", "Exampletown Council"));
 
         JsonNode house = agent.call("get_house", Map.of());
         assertThat(house.get("stopcock").asText()).isEqualTo("Under the kitchen sink");
-        assertThat(house.get("address").asText()).isEqualTo("9 Example Close, Wokingham");
+        assertThat(house.get("address").asText()).isEqualTo("12 Example Street, Exampletown");
         assertThat(house.get("councilTaxBand").asText()).isEqualTo("E");
         assertThat(house.at("/lastChange/name").asText()).isEqualTo("Hestia");
     }

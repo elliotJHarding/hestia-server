@@ -1,5 +1,6 @@
 package com.harding.hestia.service.mail;
 
+import com.harding.hestia.util.TestAgents;
 import com.harding.hestia.base.BaseControllerTest;
 import com.harding.hestia.entity.mail.MailConnection;
 import com.harding.hestia.entity.mail.MailProviderKind;
@@ -63,6 +64,8 @@ abstract class MailTriageTestBase extends BaseControllerTest {
     protected IncomingMailRepository incomingMail;
     @Autowired
     protected MailConnectionRepository connections;
+    @Autowired
+    protected TestAgents agents;
     @Autowired
     private PushDeviceRepository devices;
 

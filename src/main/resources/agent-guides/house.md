@@ -4,7 +4,7 @@ The House area shows the household's home: its facts, where things are in an eme
 
 ## What to find
 
-- **The house:** address as one line with no postcode (like "9 Example Close, Wokingham"), postcode, property type, bedrooms, whether the household owns or rents it, and when it moved in.
+- **The house:** address as one line with no postcode (like "12 Example Street, Exampletown"), postcode, property type, bedrooms, whether the household owns or rents it, and when it moved in.
 - **Council tax:** the band (one letter, A to I) and the council. The bill itself goes in Bills (see the `bills` guide).
 - **Energy rating:** from an EPC in the mail: the letter (A to G), the score (1 to 100), the floor area in square metres, and when the EPC runs out.
 - **Heating:** in one line, like "Gas boiler, Worcester Greenstar 30i, 2016".

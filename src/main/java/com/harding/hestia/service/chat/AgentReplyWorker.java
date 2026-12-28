@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Gets the agent's reply for one member message, off the request thread, and writes it
@@ -40,7 +41,7 @@ public class AgentReplyWorker {
     }
 
     /** maxWait: after this, a reply that has not arrived is shown as failed. */
-    public record AgentRequest(Long pendingReplyId, String contextId, String messageId, String text, Duration maxWait) {
+    public record AgentRequest(UUID householdId, Long pendingReplyId, String contextId, String messageId, String text, Duration maxWait) {
     }
 
     /**
@@ -65,7 +66,7 @@ public class AgentReplyWorker {
     void fetchReply(AgentRequest request) {
         ChatMessage reply = messageRepository.findById(request.pendingReplyId()).orElseThrow();
         try {
-            A2aTask task = agentTasks.run(request.contextId(), request.messageId(), request.text(), request.maxWait());
+            A2aTask task = agentTasks.run(request.householdId(), request.contextId(), request.messageId(), request.text(), request.maxWait());
             if (task.isCompleted()) {
                 reply.complete(task.replyText() != null ? task.replyText() : "(Hestia finished without a reply.)");
             } else if (task.isWorking()) {
@@ -76,7 +77,7 @@ public class AgentReplyWorker {
             }
         } catch (RuntimeException e) {
             log.error("Could not get the agent's reply for message {}", request.messageId(), e);
-            reply.fail("Hestia is not reachable at the moment. Try again later.");
+            reply.fail("Your agent didn’t answer. You can check its connection in Household.");
         }
         messageRepository.save(reply);
         replyNotifier.notifyUnlessSeen(reply.getId());

@@ -1,5 +1,6 @@
 package com.harding.hestia.entity.mail;
 
+import com.harding.hestia.service.crypto.EncryptedTextConverter;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.FamilyGroup;
 import jakarta.persistence.*;
@@ -41,7 +42,8 @@ public class MailAccess {
     private MailAccessKind kind;
 
     /** The search query, or the subject of the message read, after the name of the attachment if it was one. */
-    @Column(length = MAX_DETAIL)
+    @Convert(converter = EncryptedTextConverter.class)
+    @Column(columnDefinition = "text")
     private String detail;
 
     private String messageId;

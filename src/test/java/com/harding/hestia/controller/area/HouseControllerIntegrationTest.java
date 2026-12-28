@@ -22,7 +22,7 @@ class HouseControllerIntegrationTest extends AreaControllerTestBase {
     private HouseService houses;
 
     private static final Map<String, Object> HOME = Map.of(
-            "address", "9 Example Close, Wokingham", "postcode", "rg40 1aa", "councilTaxBand", "e",
+            "address", "12 Example Street, Exampletown", "postcode", "zz99 1aa", "councilTaxBand", "e",
             "stopcock", "Under the kitchen sink");
 
     // --- the house
@@ -33,7 +33,7 @@ class HouseControllerIntegrationTest extends AreaControllerTestBase {
 
         putAs(alex, "/house", HOME)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.postcode").value("RG40 1AA"))
+                .andExpect(jsonPath("$.postcode").value("ZZ99 1AA"))
                 .andExpect(jsonPath("$.councilTaxBand").value("E"))
                 .andExpect(jsonPath("$.pictureMadeAt").doesNotExist())
                 .andExpect(jsonPath("$.lastChange.name").value("Alex"));
@@ -46,7 +46,7 @@ class HouseControllerIntegrationTest extends AreaControllerTestBase {
     void aMembersSaveReplacesEveryField() throws Exception {
         putAs(alex, "/house", HOME);
 
-        putAs(sam, "/house", Map.of("address", "9 Example Close, Wokingham"))
+        putAs(sam, "/house", Map.of("address", "12 Example Street, Exampletown"))
                 .andExpect(jsonPath("$.stopcock").doesNotExist())
                 .andExpect(jsonPath("$.postcode").doesNotExist());
     }
@@ -56,12 +56,12 @@ class HouseControllerIntegrationTest extends AreaControllerTestBase {
         putAs(alex, "/house", HOME);
 
         houses.save(alex.getFamilyGroup().getUuid(), house(Map.of(
-                "stopcock", "In the garage", "council", "Wokingham Borough Council", "energyRating", "C")), Actor.AGENT);
+                "stopcock", "In the garage", "council", "Exampletown Council", "energyRating", "C")), Actor.AGENT);
 
         getAs(sam, "/house")
                 .andExpect(jsonPath("$.stopcock").value("Under the kitchen sink"))
-                .andExpect(jsonPath("$.address").value("9 Example Close, Wokingham"))
-                .andExpect(jsonPath("$.council").value("Wokingham Borough Council"))
+                .andExpect(jsonPath("$.address").value("12 Example Street, Exampletown"))
+                .andExpect(jsonPath("$.council").value("Exampletown Council"))
                 .andExpect(jsonPath("$.energyRating").value("C"))
                 .andExpect(jsonPath("$.lastChange.by").value("agent"));
     }

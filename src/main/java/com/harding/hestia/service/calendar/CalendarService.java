@@ -24,12 +24,15 @@ public class CalendarService {
     private final AccessTokenRepository accessTokenRepository;
     private final ActiveCalendarRepository activeCalendarRepository;
     private final GoogleAuthService googleAuthService;
+    private final CalendarGateway gateway;
 
-    public CalendarService(GoogleCalendarProvider googleCalendarProvider, AccessTokenRepository accessTokenRepository, ActiveCalendarRepository activeCalendarRepository, GoogleAuthService googleAuthService) {
+    public CalendarService(GoogleCalendarProvider googleCalendarProvider, AccessTokenRepository accessTokenRepository, ActiveCalendarRepository activeCalendarRepository, GoogleAuthService googleAuthService,
+                           CalendarGateway gateway) {
         this.googleCalendarProvider = googleCalendarProvider;
         this.accessTokenRepository = accessTokenRepository;
         this.activeCalendarRepository = activeCalendarRepository;
         this.googleAuthService = googleAuthService;
+        this.gateway = gateway;
     }
 
     public List<Calendar> findAllCalendars(AppUser user) throws IOException {
@@ -81,8 +84,20 @@ public class CalendarService {
         googleAuthService.authorize(authCode, user);
     }
 
+    /** A member can connect their inbox only: Google then refuses the calendar. */
     public boolean isAuthorized(AppUser user) {
-        return accessTokenRepository.existsById(user.getEmail());
+        if (!accessTokenRepository.existsById(user.getEmail())) {
+            return false;
+        }
+        try {
+            gateway.calendarsOf(user);
+            return true;
+        } catch (CalendarRefusedException e) {
+            return !e.isGrantTooNarrow();
+        } catch (IOException e) {
+            // Google did not answer. The grant is there, and a fault at Google does not end it.
+            return true;
+        }
     }
 
     public void updateActiveCalendars(AppUser user, List<String> calendarIds) {

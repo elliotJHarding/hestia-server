@@ -1,5 +1,6 @@
 package com.harding.hestia.entity.chat;
 
+import com.harding.hestia.service.crypto.EncryptedTextConverter;
 import jakarta.persistence.*;
 
 import java.time.Instant;
@@ -26,6 +27,7 @@ public class ChatMessage {
     @Column(nullable = false)
     private Status status;
 
+    @Convert(converter = EncryptedTextConverter.class)
     @Column(columnDefinition = "text")
     private String text;
 
