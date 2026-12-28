@@ -33,7 +33,7 @@ public class HouseholdAgents {
     /** @throws ResponseStatusException 409, with words for the member, if no agent serves their household */
     public void requireAgentFor(AppUser member) {
         if (!serves(member)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Your agent isn’t connected. You can connect it in Household.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No agent connected. Connect one in Household.");
         }
     }
 

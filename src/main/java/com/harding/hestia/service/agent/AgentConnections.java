@@ -166,7 +166,7 @@ public class AgentConnections {
     private static AgentView view(HouseholdAgent agent) {
         boolean lost = agent.getCurrentCheck() != null && agent.getProblem() == null
                 && agent.getCheckStartedAt().plus(CHECKS_TAKE_AT_MOST).isBefore(Instant.now());
-        String problem = lost ? "The checks didn’t finish. Please run them again." : agent.getProblem();
+        String problem = lost ? "The tests didn’t finish. Please try again." : agent.getProblem();
         State state = stateOf(agent, problem);
         return new AgentView(state, agent.getA2aUrl(), checksOf(agent, state), problem, agent.getConnectedAt());
     }

@@ -99,21 +99,21 @@ class AgentConnectionIntegrationTest extends BaseControllerTest {
     void anAgentThatAnswersStrangersIsNotUsed() throws Exception {
         agent.asksForKey = false;
 
-        assertThatChecksStopAt("KEY", "answers strangers");
+        assertThatChecksStopAt("KEY", "without a valid access key");
     }
 
     @Test
     void anAgentWithAnOpenControlPageIsNotUsed() throws Exception {
         agent.rootPage = "<title>OpenClaw Control</title>";
 
-        assertThatChecksStopAt("CONTROL_PAGE", "control page is open");
+        assertThatChecksStopAt("CONTROL_PAGE", "control page is public");
     }
 
     @Test
     void anAgentThatDoesNotUseHestiasToolsIsNotUsed() throws Exception {
         agent.usesTools = false;
 
-        assertThatChecksStopAt("REPLY", "didn’t use Hestia’s tools");
+        assertThatChecksStopAt("REPLY", "couldn’t use Hestia’s tools");
     }
 
     @Test

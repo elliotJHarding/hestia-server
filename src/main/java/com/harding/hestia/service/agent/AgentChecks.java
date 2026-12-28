@@ -78,7 +78,7 @@ class AgentChecks {
             update(run, agent -> agent.failed(e.getMessage()));
         } catch (RuntimeException e) {
             log.warn("The checks of agent run {} broke", run, e);
-            update(run, agent -> agent.failed("Something went wrong at Hestia’s end. Please run the checks again."));
+            update(run, agent -> agent.failed("Hestia had a problem running the tests. Please try again."));
         }
     }
 
@@ -94,17 +94,17 @@ class AgentChecks {
             throw new Failed(e.getMessage());
         } catch (IOException e) {
             log.info("No answer from {}: {}", agent, e.toString());
-            throw new Failed("Nothing answered at that address. Check that your agent is running, and that the address is open to the internet.");
+            throw new Failed("No response from this address. Check that your agent is running and the address is public.");
         }
     }
 
     private void requireAnswer(AgentConnection agent) throws IOException, Failed {
         int status = probe.statusWithKey(agent.a2aUrl(), agent.token());
         if (status == 401 || status == 403) {
-            throw new Failed("Your agent didn’t accept Hestia’s key. Check the key, and restart your agent so that it reads it.");
+            throw new Failed("Your agent rejected Hestia’s access key. Check the key and restart your agent.");
         }
         if (status != 200) {
-            throw new Failed("Something answered with error " + status + ", but it isn’t your agent’s message address. It usually ends in /a2a/v1.");
+            throw new Failed("This address returned error " + status + ". Check that it’s your agent’s message address, usually ending in /a2a/v1.");
         }
     }
 
@@ -112,14 +112,14 @@ class AgentChecks {
         for (String wrongKey : new String[]{null, Secrets.random()}) {
             int status = probe.statusWithKey(agent.a2aUrl(), wrongKey);
             if (status != 401 && status != 403) {
-                throw new Failed("Your agent answers strangers: it didn’t ask for a key. Take the address offline until that’s fixed.");
+                throw new Failed("Your agent accepts messages without a valid access key. Take the address offline until this is fixed.");
             }
         }
     }
 
     private void requireClosedControlPage(AgentConnection agent) throws IOException, Failed {
         if (probe.showsControlPage(agent.a2aUrl())) {
-            throw new Failed("Your agent’s control page is open to the internet. Publish only the message address, /a2a/v1.");
+            throw new Failed("Your agent’s control page is public. Publish only the message address, /a2a/v1.");
         }
     }
 
@@ -130,19 +130,19 @@ class AgentChecks {
         } catch (AgentUnavailableException | RestClientException e) {
             log.info("The test message to {} failed: {}", agent, e.toString());
             throw new Failed(e instanceof HttpClientErrorException.Unauthorized
-                    ? "Your agent didn’t accept Hestia’s key."
-                    : "Your agent took the test message, but something went wrong before it answered.");
+                    ? "Your agent rejected Hestia’s access key."
+                    : "Your agent had an error while handling the test message.");
         }
         if (reply.isWorking()) {
-            throw new Failed("Your agent is there, but it didn’t finish a short test message in time.");
+            throw new Failed("Your agent took too long to reply to the test message.");
         }
         if (!reply.isCompleted()) {
-            throw new Failed("Your agent couldn’t answer a test message. Check that it’s signed in to its AI model.");
+            throw new Failed("Your agent couldn’t reply to the test message. Check that its AI model is set up.");
         }
         boolean usedTools = Boolean.TRUE.equals(transaction.execute(status ->
                 agents.lockByCheckRun(run).map(HouseholdAgent::isConfirmed).orElse(false)));
         if (!usedTools) {
-            throw new Failed("Your agent answered, but it didn’t use Hestia’s tools. Check the tools address and token, and that chats may use hestia__* tools.");
+            throw new Failed("Your agent replied but couldn’t use Hestia’s tools. Check the tools URL and token, and allow hestia__* tools in chats.");
         }
     }
 

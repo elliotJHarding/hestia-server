@@ -40,7 +40,7 @@ class PublicAddressesTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "my-agent", "https://", "https://user:secret@9.9.9.9", "https://9.9.9.9/#x", "not an address"})
     void aBrokenAddressGetsAnExample(String url) {
-        assertThatThrownBy(() -> addresses.require(url)).hasMessageContaining("It looks like https://");
+        assertThatThrownBy(() -> addresses.require(url)).hasMessageContaining("such as https://");
     }
 
     @Test

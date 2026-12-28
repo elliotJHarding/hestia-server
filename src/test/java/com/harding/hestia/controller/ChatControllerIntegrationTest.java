@@ -185,7 +185,7 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
 
         awaitReply(chat, alex)
                 .andExpect(jsonPath("$.messages[1].status").value("FAILED"))
-                .andExpect(jsonPath("$.messages[1].text", startsWith("Your agent didn’t answer")));
+                .andExpect(jsonPath("$.messages[1].text", startsWith("Your agent didn’t respond")));
     }
 
     @Test

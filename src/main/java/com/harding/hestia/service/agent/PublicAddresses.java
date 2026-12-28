@@ -39,11 +39,11 @@ public class PublicAddresses {
             return uri;
         }
         if (!"https".equalsIgnoreCase(uri.getScheme())) {
-            throw new IllegalArgumentException("The address has to start with https://.");
+            throw new IllegalArgumentException("The address must start with https://.");
         }
         List<InetAddress> addresses = resolve(uri.getHost());
         if (!addresses.stream().allMatch(PublicAddresses::isPublic) || addresses.stream().anyMatch(resolve(ownHost)::contains)) {
-            throw new IllegalArgumentException("Hestia can’t reach that address, because it isn’t on the public internet.");
+            throw new IllegalArgumentException("This address isn’t on the public internet.");
         }
         return uri;
     }
@@ -57,14 +57,14 @@ public class PublicAddresses {
         } catch (IllegalArgumentException e) {
             // The answer is the same as for an address with no host.
         }
-        throw new IllegalArgumentException("That isn’t a complete address. It looks like https://my-agent.example.com/a2a/v1.");
+        throw new IllegalArgumentException("Enter a full address, such as https://my-agent.example.com/a2a/v1.");
     }
 
     private static List<InetAddress> resolve(String host) {
         try {
             return Arrays.asList(InetAddress.getAllByName(host));
         } catch (UnknownHostException e) {
-            throw new IllegalArgumentException("There’s nothing called " + host + " on the internet.");
+            throw new IllegalArgumentException("Couldn’t find " + host + ". Check the address.");
         }
     }
 

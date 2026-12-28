@@ -77,7 +77,7 @@ public class AgentReplyWorker {
             }
         } catch (RuntimeException e) {
             log.error("Could not get the agent's reply for message {}", request.messageId(), e);
-            reply.fail("Your agent didn’t answer. You can check its connection in Household.");
+            reply.fail("Your agent didn’t respond. Check its connection in Household.");
         }
         messageRepository.save(reply);
         replyNotifier.notifyUnlessSeen(reply.getId());
