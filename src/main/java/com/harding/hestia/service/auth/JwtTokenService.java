@@ -1,5 +1,6 @@
 package com.harding.hestia.service.auth;
 
+import com.harding.hestia.config.security.JwtKeyConfig;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.token.AppJwtToken;
 import com.harding.hestia.properties.JwtProperties;
@@ -89,7 +90,7 @@ public class JwtTokenService {
                 .claim("type", "access")
                 .build();
 
-        String token = jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
+        String token = sign(claims);
         log.debug("Generated access token for user {} (expires at: {})", user.getEmail(), expiry);
 
         return token;
@@ -120,7 +121,7 @@ public class JwtTokenService {
                 .claim("type", "refresh")
                 .build();
 
-        String token = jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
+        String token = sign(claims);
 
         // Store refresh token metadata in database for tracking and revocation
         AppJwtToken tokenEntity = new AppJwtToken();
@@ -142,6 +143,11 @@ public class JwtTokenService {
                 user.getEmail(), jti, expiry);
 
         return token;
+    }
+
+    private String sign(JwtClaimsSet claims) {
+        JwsHeader header = JwsHeader.with(JwtKeyConfig.ALGORITHM).build();
+        return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     }
 
     /**

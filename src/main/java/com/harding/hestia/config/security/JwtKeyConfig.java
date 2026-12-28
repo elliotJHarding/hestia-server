@@ -1,78 +1,54 @@
 package com.harding.hestia.config.security;
 
-import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.RSAKey;
-import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
-import com.nimbusds.jose.jwk.source.JWKSource;
-import com.nimbusds.jose.proc.SecurityContext;
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.NoSuchAlgorithmException;
-import java.security.interfaces.RSAPrivateKey;
-import java.security.interfaces.RSAPublicKey;
-import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.util.Base64;
 
 /**
- * Configuration for JWT encoding and decoding.
- * Uses RSA keys for signing and verification.
+ * Signs and checks the members' sign-in tokens.
  *
- * PRODUCTION NOTE: In production, load keys from secure storage (env vars, key vault)
- * rather than generating them at startup. This implementation generates keys on each
- * application startup, which means existing tokens will be invalidated on restart.
- *
- * For production:
- * 1. Generate keys once and store securely (AWS Secrets Manager, HashiCorp Vault, etc.)
- * 2. Load keys from environment variables or key management service
- * 3. Rotate keys periodically with proper migration strategy
+ * The key is derived from the deployment's token encryption key, so it is the same after each restart and members stay
+ * signed in. The label keeps it separate from the encryption key itself. A new encryption key signs everyone out.
  */
 @Configuration
 public class JwtKeyConfig {
 
-    private final KeyPair keyPair;
+    public static final MacAlgorithm ALGORITHM = MacAlgorithm.HS256;
+    private static final String HMAC = "HmacSHA256";
+    private static final String KEY_LABEL = "hestia sign-in tokens v1";
 
-    public JwtKeyConfig() throws NoSuchAlgorithmException {
-        // TODO: In production, load from secure storage instead of generating
-        KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
-        keyPairGenerator.initialize(2048);
-        this.keyPair = keyPairGenerator.generateKeyPair();
+    private final SecretKey signingKey;
+
+    public JwtKeyConfig(@Value("${hestia.token-encryption-key}") String base64Key) throws GeneralSecurityException {
+        this.signingKey = deriveSigningKey(Base64.getDecoder().decode(base64Key));
     }
 
-    /**
-     * JWT encoder for signing tokens.
-     * Uses the private key from the RSA key pair.
-     *
-     * @return configured JWT encoder
-     */
     @Bean
     public JwtEncoder jwtEncoder() {
-        RSAPublicKey publicKey = (RSAPublicKey) keyPair.getPublic();
-        RSAPrivateKey privateKey = (RSAPrivateKey) keyPair.getPrivate();
-
-        RSAKey rsaKey = new RSAKey.Builder(publicKey)
-            .privateKey(privateKey)
-            .keyID(UUID.randomUUID().toString())
-            .build();
-
-        JWKSource<SecurityContext> jwkSource = new ImmutableJWKSet<>(new JWKSet(rsaKey));
-        return new NimbusJwtEncoder(jwkSource);
+        return new NimbusJwtEncoder(new ImmutableSecret<>(signingKey));
     }
 
-    /**
-     * JWT decoder for validating tokens.
-     * Uses the public key from the RSA key pair.
-     *
-     * @return configured JWT decoder
-     */
     @Bean
     public JwtDecoder jwtDecoder() {
-        RSAPublicKey publicKey = (RSAPublicKey) keyPair.getPublic();
-        return NimbusJwtDecoder.withPublicKey(publicKey).build();
+        return NimbusJwtDecoder.withSecretKey(signingKey).macAlgorithm(ALGORITHM).build();
+    }
+
+    private static SecretKey deriveSigningKey(byte[] encryptionKey) throws GeneralSecurityException {
+        Mac mac = Mac.getInstance(HMAC);
+        mac.init(new SecretKeySpec(encryptionKey, HMAC));
+        return new SecretKeySpec(mac.doFinal(KEY_LABEL.getBytes(StandardCharsets.UTF_8)), HMAC);
     }
 }
