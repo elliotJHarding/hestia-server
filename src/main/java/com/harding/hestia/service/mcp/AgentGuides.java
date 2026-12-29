@@ -24,7 +24,7 @@ public class AgentGuides {
 
     public static final String CORE = "core";
     public static final List<String> TOPICS = List.of("cars", "insurance", "house", "bills", "car-picture",
-            "house-picture", "house-look", "discovery", "mail-triage", "daily-review", "calendar");
+            "house-picture", "house-look", "discovery", "mail-triage", "daily-review", "calendar", "web-job");
 
     /** The topics that a member can ask about in any chat. The others are for tasks that Hestia starts. */
     private static final List<String> CHAT_TOPICS = List.of("cars", "insurance", "house", "bills", "calendar");

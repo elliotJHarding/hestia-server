@@ -41,6 +41,18 @@ public class RunnerController {
         return jobs.goOn(householdId, id);
     }
 
+    /** The member can look at the page while the runner works. */
+    @PutMapping("/{id}/watch")
+    RunnerJobStatus letMemberWatch(@AuthenticationPrincipal UUID householdId, @PathVariable UUID id, @RequestBody RunnerTurn watch) {
+        return jobs.letMemberWatch(householdId, id, watch.turn());
+    }
+
+    @PostMapping("/{id}/steps")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void addStep(@AuthenticationPrincipal UUID householdId, @PathVariable UUID id, @RequestBody RunnerStep step) {
+        jobs.addStep(householdId, id, step.text());
+    }
+
     @PostMapping("/{id}/result")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void finish(@AuthenticationPrincipal UUID householdId, @PathVariable UUID id, @RequestBody RunnerResult result) {

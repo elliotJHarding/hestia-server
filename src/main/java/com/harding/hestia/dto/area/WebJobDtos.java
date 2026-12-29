@@ -18,9 +18,28 @@ public final class WebJobDtos {
     public record WebJobs(boolean available, List<WebJobView> jobs) {
     }
 
-    /** turn is the runner's signed request, for the member who must take over. Null for everybody else. */
+    /**
+     * turn is the runner's signed request, for the member who must take over. watch lets that member see the page while
+     * the runner works. Both are null for everybody else.
+     */
     public record WebJobView(UUID id, UUID todoId, String brief, WebJob.Status status, String askedBy, Instant askedAt,
-                             Instant endedAt, String result, @JsonRawValue String turn) {
+                             Instant endedAt, String result, @JsonRawValue String turn,
+                             @JsonRawValue String watch, List<Step> steps) {
+    }
+
+    /** One thing that the browser did, in the runner's words. */
+    public record Step(Instant at, String text) {
+    }
+
+    /** What the household's agent wrote for a job. The questions are for the member. */
+    public record WebJobPlanView(State state, String brief, List<String> questions) {
+        public enum State { PREPARING, READY, FAILED }
+    }
+
+    public record WebJobPlanInput(UUID planId, String brief, List<String> questions) {
+    }
+
+    public record RunnerStep(String text) {
     }
 
     public record WebJobInput(String brief) {

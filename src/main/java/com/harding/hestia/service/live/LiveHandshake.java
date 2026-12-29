@@ -45,7 +45,7 @@ public class LiveHandshake implements HandshakeInterceptor {
     }
 
     private boolean isRunnersJob(ServerHttpRequest request, UUID jobId) {
-        return jobs.needsMember(((AgentAuthentication) request.getPrincipal()).householdId(), jobId);
+        return jobs.isOnPage(((AgentAuthentication) request.getPrincipal()).householdId(), jobId);
     }
 
     private boolean hasTicket(ServerHttpRequest request, UUID jobId) {

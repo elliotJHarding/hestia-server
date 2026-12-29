@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.Map;
 
+import static org.hamcrest.Matchers.contains;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -77,6 +78,26 @@ class WebJobIntegrationTest extends AreaControllerTestBase {
         postAs(sam, "/web-jobs/" + job + "/live-ticket", Map.of()).andExpect(status().isConflict());
 
         asRunner(HttpMethod.DELETE, "/runner/jobs/" + job + "/turn", Map.of()).andExpect(jsonPath("$.status").value("WORKING"));
+        postAs(alex, "/web-jobs/" + job + "/live-ticket", Map.of()).andExpect(status().isConflict());
+    }
+
+    @Test
+    void theHouseholdSeesTheStepsAndTheMemberWhoAskedCanWatchUntilTheJobEnds() throws Exception {
+        String job = ask();
+        asRunner(HttpMethod.POST, "/runner/jobs/next", Map.of());
+        asRunner(HttpMethod.PUT, "/runner/jobs/" + job + "/watch", TURN).andExpect(jsonPath("$.status").value("WORKING"));
+        asRunner(HttpMethod.POST, "/runner/jobs/" + job + "/steps", Map.of("text", "Opened\n“Boiler service”")).andExpect(status().isNoContent());
+        asRunner(HttpMethod.POST, "/runner/jobs/" + job + "/steps", Map.of("text", "Filled in “Postcode”"));
+
+        getAs(sam, "/web-jobs")
+                .andExpect(jsonPath("$.jobs[0].steps[*].text").value(contains("Opened “Boiler service”", "Filled in “Postcode”")))
+                .andExpect(jsonPath("$.jobs[0].watch").isEmpty());
+        getAs(alex, "/web-jobs").andExpect(jsonPath("$.jobs[0].watch.signature").value("abc"));
+        postAs(alex, "/web-jobs/" + job + "/live-ticket", Map.of()).andExpect(jsonPath("$.ticket").isNotEmpty());
+        postAs(sam, "/web-jobs/" + job + "/live-ticket", Map.of()).andExpect(status().isConflict());
+
+        asRunner(HttpMethod.POST, "/runner/jobs/" + job + "/result", Map.of("done", true, "text", "Booked."));
+        getAs(alex, "/web-jobs").andExpect(jsonPath("$.jobs[0].watch").isEmpty()).andExpect(jsonPath("$.jobs[0].steps.length()").value(2));
         postAs(alex, "/web-jobs/" + job + "/live-ticket", Map.of()).andExpect(status().isConflict());
     }
 

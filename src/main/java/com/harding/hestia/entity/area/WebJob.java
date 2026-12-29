@@ -9,6 +9,7 @@ import org.hibernate.annotations.OnDeleteAction;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -67,6 +68,16 @@ public class WebJob {
     @Column(columnDefinition = "text")
     private String turn;
 
+    /** Like the turn, but only to look at the page while the runner works. */
+    @Convert(converter = EncryptedTextConverter.class)
+    @Column(columnDefinition = "text")
+    private String watch;
+
+    /** What the browser did, one step on each line: the time in milliseconds, a space, and the words. */
+    @Convert(converter = EncryptedTextConverter.class)
+    @Column(columnDefinition = "text")
+    private String steps;
+
     @Convert(converter = EncryptedTextConverter.class)
     @Column(columnDefinition = "text")
     private String result;
@@ -102,9 +113,19 @@ public class WebJob {
         turn = null;
     }
 
+    public void letMemberWatch(String signedWatch) {
+        watch = signedWatch;
+    }
+
+    public void addStep(String text, Instant now) {
+        String step = now.toEpochMilli() + " " + text;
+        steps = steps == null ? step : steps + "\n" + step;
+    }
+
     public void end(Status how, String what, Instant now) {
         status = how;
         turn = null;
+        watch = null;
         result = what;
         endedAt = now;
     }
@@ -120,6 +141,8 @@ public class WebJob {
     public String getBrief() { return brief; }
     public Status getStatus() { return status; }
     public String getTurn() { return turn; }
+    public String getWatch() { return watch; }
+    public List<String> getSteps() { return steps == null ? List.of() : steps.lines().toList(); }
     public String getResult() { return result; }
     public Instant getAskedAt() { return askedAt; }
     public Instant getEndedAt() { return endedAt; }

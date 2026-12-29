@@ -35,6 +35,8 @@ public class WebJobService {
 
     private static final Duration SHOWN = Duration.ofDays(30);
     private static final int LONGEST_TURN = 4_000;
+    private static final int MOST_STEPS = 100;
+    private static final int LONGEST_STEP = 160;
     private static final String LOST = "Hestia lost its browser before it finished. Try again.";
 
     private final WebJobRepository jobs;
@@ -96,16 +98,21 @@ public class WebJobService {
         return view(job, member);
     }
 
-    /** True when this member must now take over the page. */
+    /** True when this member can open the page now: to take it over, or to watch. The runner says which. */
     @Transactional(readOnly = true)
-    public boolean isTurnOf(AppUser member, UUID id) {
+    public boolean canOpenPage(AppUser member, UUID id) {
         WebJob job = find(member.getFamilyGroup().getUuid(), id);
-        return job.getStatus() == Status.NEEDS_MEMBER && isAsker(job, member);
+        return isAsker(job, member) && isOnPage(job);
     }
 
+    /** True while the runner has a page that its member can open. */
     @Transactional(readOnly = true)
-    public boolean needsMember(UUID householdId, UUID id) {
-        return find(householdId, id).getStatus() == Status.NEEDS_MEMBER;
+    public boolean isOnPage(UUID householdId, UUID id) {
+        return isOnPage(find(householdId, id));
+    }
+
+    private static boolean isOnPage(WebJob job) {
+        return job.getStatus() == Status.NEEDS_MEMBER || job.getStatus() == Status.WORKING && job.getWatch() != null;
     }
 
     /** The runner does one job at a time, so a job that still runs when it asks for the next one was lost. */
@@ -130,14 +137,40 @@ public class WebJobService {
     @Transactional
     public RunnerJobStatus needMember(UUID householdId, UUID id, JsonNode turn) {
         WebJob job = find(householdId, id);
-        if (turn == null || !turn.isObject() || turn.toString().length() > LONGEST_TURN) {
-            throw new IllegalArgumentException("turn must be a signed request.");
-        }
+        String signed = signed(turn);
         if (job.getStatus() == Status.WORKING) {
-            job.needMember(turn.toString());
+            job.needMember(signed);
             notifications.webJobNeedsMember(job.getAskedBy(), job.getTodo().getId());
         }
         return new RunnerJobStatus(job.getStatus());
+    }
+
+    /** Signed like a turn. */
+    @Transactional
+    public RunnerJobStatus letMemberWatch(UUID householdId, UUID id, JsonNode watch) {
+        WebJob job = find(householdId, id);
+        String signed = signed(watch);
+        if (job.getStatus().isActive()) {
+            job.letMemberWatch(signed);
+        }
+        return new RunnerJobStatus(job.getStatus());
+    }
+
+    /** The words can come from a website, so they stay one short line. */
+    @Transactional
+    public void addStep(UUID householdId, UUID id, String text) {
+        WebJob job = find(householdId, id);
+        String line = text == null ? "" : text.strip().replaceAll("\\s+", " ");
+        if (!line.isEmpty() && job.getStatus().isActive() && job.getSteps().size() < MOST_STEPS) {
+            job.addStep(line.length() <= LONGEST_STEP ? line : line.substring(0, LONGEST_STEP - 1) + "…", Instant.now());
+        }
+    }
+
+    private static String signed(JsonNode request) {
+        if (request == null || !request.isObject() || request.toString().length() > LONGEST_TURN) {
+            throw new IllegalArgumentException("turn must be a signed request.");
+        }
+        return request.toString();
     }
 
     @Transactional
@@ -182,6 +215,12 @@ public class WebJobService {
     private static WebJobView view(WebJob job, AppUser member) {
         return new WebJobView(job.getId(), job.getTodo().getId(), job.getBrief(), job.getStatus(),
                 job.getAskedBy().shortName(), job.getAskedAt(), job.getEndedAt(), job.getResult(),
-                isAsker(job, member) ? job.getTurn() : null);
+                isAsker(job, member) ? job.getTurn() : null, isAsker(job, member) ? job.getWatch() : null,
+                job.getSteps().stream().map(WebJobService::step).toList());
+    }
+
+    private static Step step(String line) {
+        int space = line.indexOf(' ');
+        return new Step(Instant.ofEpochMilli(Long.parseLong(line.substring(0, space))), line.substring(space + 1));
     }
 }

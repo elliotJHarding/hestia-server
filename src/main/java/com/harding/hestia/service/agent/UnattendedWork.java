@@ -9,8 +9,12 @@ import com.harding.hestia.repository.DailyReviewRepository;
 import com.harding.hestia.repository.MailTriageRepository;
 import com.harding.hestia.repository.PreferenceRepository;
 import com.harding.hestia.repository.QuestionRepository;
+import com.harding.hestia.repository.WebJobPlanRepository;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.util.regex.Pattern;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -18,7 +22,8 @@ import java.util.UUID;
 
 /**
  * The agent's work with nobody watching: a mail triage, which any sender can start with an email, and the daily
- * review, which only the server starts. Each may do less than a chat, and a triage the least.
+ * review, which only the server starts. A web job plan is for a member who waits, but not in a chat. Each may do less
+ * than a chat.
  * <p>
  * A tool call names the household, not the session. While a member also waits for a chat reply, the call can be
  * the member's, so the limits do not apply.
@@ -37,26 +42,33 @@ public class UnattendedWork {
     private static final Set<String> NOT_IN_A_TRIAGE = Set.of("save_calendar_note", "ask_member", "prepare_todo",
             "save_preference");
 
+    /** A plan can read an email, so it changes nothing in the household. */
+    private static final Pattern PLAN_TOOL = Pattern.compile("(get|list|search|read)_.*|guide|save_web_job_plan");
+    /** Longer than any plan runs. A restart can leave one behind. */
+    private static final Duration LONGEST_PLAN = Duration.ofMinutes(10);
+
     private final MailTriageRepository triages;
     private final DailyReviewRepository reviews;
     private final ChatMessageRepository messages;
     private final QuestionRepository questions;
     private final CalendarNoteRepository calendarNotes;
     private final PreferenceRepository preferences;
+    private final WebJobPlanRepository plans;
 
     public UnattendedWork(MailTriageRepository triages, DailyReviewRepository reviews, ChatMessageRepository messages,
                           QuestionRepository questions, CalendarNoteRepository calendarNotes,
-                          PreferenceRepository preferences) {
+                          PreferenceRepository preferences, WebJobPlanRepository plans) {
         this.triages = triages;
         this.reviews = reviews;
         this.messages = messages;
         this.questions = questions;
         this.calendarNotes = calendarNotes;
         this.preferences = preferences;
+        this.plans = plans;
     }
 
     public boolean isRunning(UUID householdId) {
-        return isTriageRunning(householdId) || runningReview(householdId).isPresent();
+        return isTriageRunning(householdId) || runningReview(householdId).isPresent() || isPlanRunning(householdId);
     }
 
     public boolean isReviewRunning(UUID householdId) {
@@ -70,6 +82,9 @@ public class UnattendedWork {
 
     /** Why the unattended work that runs now may not make this tool call. Empty when it may. */
     public Optional<String> refusal(UUID householdId, String tool, Map<String, Object> arguments) {
+        if (isOnlyPlanRunning(householdId) && !PLAN_TOOL.matcher(tool).matches() && !doesAMemberWait(householdId)) {
+            return Optional.of("This task only reads, and saves the web job.");
+        }
         boolean structure = MEMBER_STARTED.contains(tool);
         if (!structure && !NOT_IN_A_TRIAGE.contains(tool) || doesAMemberWait(householdId)) {
             return Optional.empty();
@@ -95,6 +110,14 @@ public class UnattendedWork {
                     : Optional.empty();
             default -> Optional.empty();
         };
+    }
+
+    private boolean isOnlyPlanRunning(UUID householdId) {
+        return isPlanRunning(householdId) && !isTriageRunning(householdId) && runningReview(householdId).isEmpty();
+    }
+
+    private boolean isPlanRunning(UUID householdId) {
+        return plans.existsByTodo_Household_UuidAndStatusAndStartedAtAfter(householdId, Status.RUNNING, Instant.now().minus(LONGEST_PLAN));
     }
 
     private boolean isTriageRunning(UUID householdId) {

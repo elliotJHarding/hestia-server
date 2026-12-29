@@ -2,6 +2,7 @@ package com.harding.hestia.controller.area;
 
 import com.harding.hestia.dto.area.WebJobDtos.*;
 import com.harding.hestia.entity.user.AppUser;
+import com.harding.hestia.service.area.WebJobPlanService;
 import com.harding.hestia.service.area.WebJobService;
 import com.harding.hestia.service.live.LiveTickets;
 import org.springframework.http.HttpStatus;
@@ -16,10 +17,12 @@ import java.util.UUID;
 public class WebJobController {
 
     private final WebJobService jobs;
+    private final WebJobPlanService plans;
     private final LiveTickets tickets;
 
-    public WebJobController(WebJobService jobs, LiveTickets tickets) {
+    public WebJobController(WebJobService jobs, WebJobPlanService plans, LiveTickets tickets) {
         this.jobs = jobs;
+        this.plans = plans;
         this.tickets = tickets;
     }
 
@@ -35,6 +38,19 @@ public class WebJobController {
         return jobs.ask(member, todoId, input.brief());
     }
 
+    /** Hestia looks up what the job needs. The member then polls the plan. */
+    @PostMapping("/todos/{todoId}/web-job-plan")
+    WebJobPlanView startPlan(@AuthenticationPrincipal AppUser member, @PathVariable UUID todoId) {
+        MemberHousehold.of(member);
+        return plans.start(member, todoId);
+    }
+
+    @GetMapping("/todos/{todoId}/web-job-plan")
+    WebJobPlanView plan(@AuthenticationPrincipal AppUser member, @PathVariable UUID todoId) {
+        MemberHousehold.of(member);
+        return plans.get(member, todoId);
+    }
+
     @PostMapping("/web-jobs/{id}/stop")
     WebJobView stop(@AuthenticationPrincipal AppUser member, @PathVariable UUID id) {
         MemberHousehold.of(member);
@@ -45,8 +61,8 @@ public class WebJobController {
     @PostMapping("/web-jobs/{id}/live-ticket")
     LiveTicket liveTicket(@AuthenticationPrincipal AppUser member, @PathVariable UUID id) {
         MemberHousehold.of(member);
-        if (!jobs.isTurnOf(member, id)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Hestia does not need you for this now.");
+        if (!jobs.canOpenPage(member, id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Hestia has no page to show now.");
         }
         return new LiveTicket(tickets.issue(id));
     }
