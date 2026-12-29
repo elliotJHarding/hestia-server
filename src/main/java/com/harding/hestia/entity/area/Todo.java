@@ -36,6 +36,9 @@ public class Todo {
     private String title;
     @Column(length = 2000)
     private String notes;
+    /** What Hestia found or drafted for this todo. Members write in notes, so the two stay apart. */
+    @Column(length = 2000)
+    private String prepared;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private TodoKind kind;
@@ -108,6 +111,8 @@ public class Todo {
     public void setTitle(String title) { this.title = title; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+    public String getPrepared() { return prepared; }
+    public void setPrepared(String prepared) { this.prepared = prepared; }
     public TodoKind getKind() { return kind; }
     public void setKind(TodoKind kind) { this.kind = kind; }
     public LocalDate getDueOn() { return dueOn; }

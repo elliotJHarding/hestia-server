@@ -20,5 +20,7 @@ public interface MailTriageRepository extends ListCrudRepository<MailTriage, UUI
 
     List<MailTriage> findAllByNotificationDueTrue();
 
+    List<MailTriage> findAllByMemberAndNotificationDueTrue(AppUser member);
+
     void deleteAllByMember(AppUser member);
 }

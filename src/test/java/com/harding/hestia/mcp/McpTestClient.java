@@ -40,7 +40,7 @@ public final class McpTestClient implements AutoCloseable {
     }
 
     /** Calls a tool that must succeed, and reads its JSON result. */
-    JsonNode call(String tool, Map<String, Object> arguments) {
+    public JsonNode call(String tool, Map<String, Object> arguments) {
         CallToolResult result = callTool(tool, arguments);
         assertThat(result.isError()).as(textOf(result)).isNotEqualTo(true);
         try {

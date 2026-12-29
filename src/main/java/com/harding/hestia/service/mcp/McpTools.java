@@ -8,11 +8,11 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
+import com.harding.hestia.service.agent.UnattendedWork;
 import com.harding.hestia.service.calendar.CalendarRefusedException;
 import com.harding.hestia.service.chat.ReplyActivity;
 import com.harding.hestia.service.chat.ReplySteps;
 import com.harding.hestia.service.mail.MailLimitReachedException;
-import com.harding.hestia.service.mail.UnattendedWork;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -105,9 +105,9 @@ public class McpTools {
             throw new IllegalStateException("The MCP request has no calling agent");
         }
         try {
-            if (unattendedWork.refuses(caller.householdId(), request.name())) {
-                throw new IllegalArgumentException("No member is here to ask for this. Say it in your summary instead.");
-            }
+            unattendedWork.refusal(caller.householdId(), request.name(), request.arguments()).ifPresent(why -> {
+                throw new IllegalArgumentException(why);
+            });
             ToolArguments args = new ToolArguments(request.arguments(), objectMapper);
             Object result = runVisibly(handler, caller, request.name(), args);
             return CallToolResult.builder().addTextContent(objectMapper.writeValueAsString(result)).build();

@@ -31,7 +31,8 @@ Leave the content of a member's work and private matters alone. A day that the m
    A failed payment is a PAYMENT todo, with the amount and the day it is due. Link it to its bill or policy when Hestia has one. When the company tries again by itself, say on which day in `notes`.
    When a message brings something to read or prepare before a day, add a todo for that, with the day as `dueOn`.
 6. When a newer message changes or settles a todo that you added, close that todo. Add a new one if something is still to do.
-7. Search only when a message needs an older one to make sense.
+7. When a message leaves something open that a later look can settle, such as a refund to come or cover that is not confirmed, keep it with `hestia__save_follow_up`. When a message settles an open follow-up, close it: `hestia__list_follow_ups`.
+8. Search only when a message needs an older one to make sense.
 
 Hestia tells the member at once about a payment, a fine or a todo that is due in the next 3 days. A right `dueOn` is therefore important.
 

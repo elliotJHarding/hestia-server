@@ -36,6 +36,7 @@ final class ToolCallLabels {
             case "list_bills", "list_meter_readings" -> "Looking at your bills";
             case "list_todos" -> "Looking at your todos";
             case "list_questions" -> "Checking what you told Hestia";
+            case "list_follow_ups" -> "Looking at what is still open";
             case "list_missing_logos" -> "Checking which logos are missing";
             case "ask_member" -> "Asking a question on Home";
             default -> "Saving what it found";
@@ -78,6 +79,10 @@ final class ToolCallLabels {
             case "close_todo" -> "Closed a todo";
             case "change_todo" -> "Changed a todo";
             case "list_questions" -> "Checked what you told Hestia";
+            case "list_follow_ups" -> "Looked at what is still open";
+            case "save_follow_up" -> "Kept something to check later";
+            case "close_follow_up" -> "Settled something that was open";
+            case "prepare_todo" -> "Prepared a todo";
             case "ask_member" -> "Asked a question on Home";
             default -> "Used " + tool.replace('_', ' ');
         };

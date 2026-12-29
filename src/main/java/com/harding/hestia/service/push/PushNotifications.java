@@ -50,6 +50,13 @@ public class PushNotifications {
         sendSafely(member, new PushMessage("Hestia", body, Map.of("screen", "todos")));
     }
 
+    /** The words of an email can reach the brief, so the notification gives only numbers. */
+    public void brief(AppUser member, int lines, int urgent) {
+        String body = "Hestia has %s for you today".formatted(lines == 1 ? "1 thing" : lines + " things")
+                + (urgent == 0 ? "" : ", and %d urgent from your email".formatted(urgent));
+        sendSafely(member, new PushMessage("Hestia", body, Map.of("screen", "home")));
+    }
+
     /** Not the todo's title: the words of an email can reach it. */
     public void todoAssigned(AppUser assignee, String by, UUID todoId) {
         sendSafely(assignee, new PushMessage("Hestia", by + " gave you a todo",

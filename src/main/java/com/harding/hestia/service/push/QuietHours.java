@@ -3,7 +3,9 @@ package com.harding.hestia.service.push;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 
@@ -21,6 +23,16 @@ public class QuietHours {
         this.from = from;
         this.until = until;
         this.zone = zone;
+    }
+
+    /** The day that it is for the household. */
+    public LocalDate dayAt(Instant at) {
+        return at.atZone(zone).toLocalDate();
+    }
+
+    /** The time since the night of the same day ended. Negative while that night goes on. */
+    public Duration sinceMorning(Instant at) {
+        return Duration.between(until, at.atZone(zone).toLocalTime());
     }
 
     public boolean isQuiet(Instant at) {

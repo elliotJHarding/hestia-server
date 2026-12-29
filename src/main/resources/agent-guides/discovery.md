@@ -15,5 +15,6 @@ Discovery fills one area from one member's inbox, so that a new household does n
 2. Save what you find, with the dates, sources and bases that the guide describes.
 3. Give the new providers their logos (see "Logos" in the core guide).
 4. Do not make areas.
-5. Reply with one short summary: what you found, which dates are estimated, the open problems, and the gaps that you could not fill.
-6. If you saw mail about a part of household life that no area covers (for example a pet, from vet emails), name it at the end of your reply as an area that Hestia could make. Make a new area only after a member says yes in this chat.
+5. Keep each open problem that a later look can settle with `hestia__save_follow_up`.
+6. Reply with one short summary: what you found, which dates are estimated, the open problems, and the gaps that you could not fill.
+7. If you saw mail about a part of household life that no area covers (for example a pet, from vet emails), name it at the end of your reply as an area that Hestia could make. Make a new area only after a member says yes in this chat.

@@ -7,21 +7,19 @@ import com.harding.hestia.entity.mail.MailTriage;
 import com.harding.hestia.entity.mail.MailWatch;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.FamilyGroup;
-import com.harding.hestia.repository.ChatMessageRepository;
 import com.harding.hestia.repository.IncomingMailRepository;
 import com.harding.hestia.repository.MailTriageRepository;
 import com.harding.hestia.repository.MailWatchRepository;
-import com.harding.hestia.service.agent.A2aTask;
-import com.harding.hestia.service.agent.AgentTasks;
 import com.harding.hestia.service.agent.HouseholdAgents;
-import com.harding.hestia.service.area.TodoService;
+import com.harding.hestia.service.agent.UnattendedRuns;
+import com.harding.hestia.service.agent.UnattendedWork;
 import com.harding.hestia.service.mcp.AgentGuides;
 import com.harding.hestia.service.push.PushNotifications;
 import com.harding.hestia.service.push.QuietHours;
+import com.harding.hestia.service.review.DailyReviewService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.task.TaskExecutor;
 import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -33,10 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
@@ -53,7 +48,6 @@ public class MailTriageService {
     static final int MEMBER_SEARCHES = 10;
     static final int MEMBER_READS = 30;
 
-    private static final Duration MAX_WAIT = Duration.ofMinutes(10);
     private static final Duration KEEP_TRIAGED_MAIL = Duration.ofDays(30);
 
     private static final String BRIEF = """
@@ -70,41 +64,37 @@ public class MailTriageService {
     private final MailWatchRepository watches;
     private final IncomingMailRepository incomingMail;
     private final MailTriageRepository triages;
-    private final ChatMessageRepository chatMessages;
     private final HouseholdMailService householdMail;
-    private final TodoService todos;
-    private final AgentTasks agentTasks;
+    private final UrgentMailTodos urgentTodos;
+    private final DailyReviewService dailyReviews;
+    private final UnattendedRuns runs;
+    private final UnattendedWork unattendedWork;
     private final HouseholdAgents agents;
     private final AgentGuides guides;
     private final PushNotifications notifications;
     private final QuietHours quietHours;
-    private final TaskExecutor taskExecutor;
     private final TransactionTemplate transaction;
     private final ObjectMapper objectMapper;
     private final Duration interval;
 
-    /** The triages that a thread of this server works on. A RUNNING triage that is not here lost its thread to a restart. */
-    private final Set<UUID> inProgress = ConcurrentHashMap.newKeySet();
-
     public MailTriageService(MailWatchRepository watches, IncomingMailRepository incomingMail,
-                             MailTriageRepository triages, ChatMessageRepository chatMessages,
-                             HouseholdMailService householdMail, TodoService todos, AgentTasks agentTasks,
-                             HouseholdAgents agents, AgentGuides guides,
-                             PushNotifications notifications, QuietHours quietHours, TaskExecutor taskExecutor,
+                             MailTriageRepository triages, HouseholdMailService householdMail, UrgentMailTodos urgentTodos,
+                             DailyReviewService dailyReviews, UnattendedRuns runs, UnattendedWork unattendedWork,
+                             HouseholdAgents agents, AgentGuides guides, PushNotifications notifications, QuietHours quietHours,
                              TransactionTemplate transaction, ObjectMapper objectMapper,
                              @Value("${hestia.mail-triage.interval-minutes:15}") int intervalMinutes) {
         this.watches = watches;
         this.incomingMail = incomingMail;
         this.triages = triages;
-        this.chatMessages = chatMessages;
         this.householdMail = householdMail;
-        this.todos = todos;
-        this.agentTasks = agentTasks;
+        this.urgentTodos = urgentTodos;
+        this.dailyReviews = dailyReviews;
+        this.runs = runs;
+        this.unattendedWork = unattendedWork;
         this.agents = agents;
         this.guides = guides;
         this.notifications = notifications;
         this.quietHours = quietHours;
-        this.taskExecutor = taskExecutor;
         this.transaction = transaction;
         this.objectMapper = objectMapper;
         this.interval = Duration.ofMinutes(intervalMinutes);
@@ -135,7 +125,7 @@ public class MailTriageService {
 
     private Optional<UUID> startIfDue(AppUser member, Instant now) {
         FamilyGroup household = member.getFamilyGroup();
-        if (!agents.serves(member) || isAgentBusy(household)) {
+        if (!agents.serves(member) || unattendedWork.isAgentBusy(household.getUuid())) {
             return Optional.empty();
         }
         Instant intervalAgo = now.minus(interval);
@@ -160,53 +150,14 @@ public class MailTriageService {
         return Optional.of(triage.getId());
     }
 
-    /** One agent run at a time in a household: each run starts a container on the agent's small server. */
-    private boolean isAgentBusy(FamilyGroup household) {
-        return triages.existsByMember_FamilyGroup_UuidAndStatus(household.getUuid(), MailTriage.Status.RUNNING)
-                || !chatMessages.findPendingRepliesOfHousehold(household.getUuid()).isEmpty();
-    }
-
     private void runLater(UUID triageId) {
-        if (inProgress.add(triageId)) {
-            taskExecutor.execute(() -> run(triageId));
-        }
+        runs.runLater(triageId, triages, this::taskFor);
     }
 
-    private record AgentRequest(UUID householdId, String contextId, String messageId, String brief) {
-    }
-
-    private void run(UUID triageId) {
-        try {
-            Optional<AgentRequest> request = transaction.execute(status -> triages.findById(triageId).map(this::requestFor));
-            if (request.isPresent()) {
-                A2aTask task = agentTasks.run(request.get().householdId(), request.get().contextId(), request.get().messageId(), request.get().brief(), MAX_WAIT);
-                update(triageId, triage -> {
-                    if (task.isCompleted()) {
-                        triage.done(task.replyText(), Instant.now());
-                    } else {
-                        log.warn("Mail triage {} ended in agent state {}", triageId, task.state());
-                        triage.agentFailed(Instant.now());
-                    }
-                });
-            }
-        } catch (RuntimeException e) {
-            log.warn("Could not reach the agent for mail triage {}. It waits for the next interval", triageId, e);
-            update(triageId, MailTriage::agentUnreachable);
-        } finally {
-            inProgress.remove(triageId);
-        }
-    }
-
-    /** Does nothing when the triage is gone, because the member disconnected the inbox. */
-    private void update(UUID triageId, Consumer<MailTriage> change) {
-        transaction.executeWithoutResult(status -> triages.findById(triageId).ifPresent(change));
-    }
-
-    private AgentRequest requestFor(MailTriage triage) {
+    private String taskFor(MailTriage triage) {
         List<IncomingMail> mail = incomingMail.findAllByTriageOrderByReceivedAt(triage);
-        String brief = guides.forTask(BRIEF.formatted(triage.getMember().getPublicDetails().getName(), mail.size(), MAX_SEARCHES,
+        return guides.forTask(BRIEF.formatted(triage.getMember().getPublicDetails().getName(), mail.size(), MAX_SEARCHES,
                 mail.stream().map(this::line).collect(Collectors.joining("\n"))), "mail-triage");
-        return new AgentRequest(triage.getMember().getFamilyGroup().getUuid(), triage.a2aContextId(), triage.a2aMessageId(), brief);
     }
 
     /** JSON, so that a subject cannot look like a part of the brief. */
@@ -223,19 +174,20 @@ public class MailTriageService {
         }
     }
 
-    /** One notification for each member, however many triages finished in the night. */
+    /**
+     * One notification for each member, however many triages finished in the night. In the morning the brief takes
+     * them with it.
+     */
     private void notifyMembers(Instant now) {
         triages.findAllByNotificationDueTrue().stream()
-                .collect(Collectors.groupingBy(triage -> triage.getMember().getId()))
-                .values()
-                .forEach(finished -> {
-                    AppUser member = finished.getFirst().getMember();
-                    Instant since = finished.stream().map(MailTriage::getStartedAt).min(Instant::compareTo).orElseThrow();
-                    int urgent = todos.urgentFromAgentSince(member.getFamilyGroup(), since);
+                .collect(Collectors.toMap(triage -> triage.getMember().getId(), MailTriage::getMember, (first, second) -> first))
+                .values().stream()
+                .filter(member -> !dailyReviews.isBriefComing(member.getFamilyGroup(), now))
+                .forEach(member -> {
+                    int urgent = urgentTodos.take(member);
                     if (urgent > 0) {
                         notifications.urgentTodos(member, urgent);
                     }
-                    finished.forEach(MailTriage::notified);
                 });
         watches.findAllByEnabledTrueAndAccessLostAtNotNullAndAccessLostToldAtNull().forEach(watch -> {
             notifications.mailAccessLost(watch.getMember());

@@ -40,7 +40,7 @@ public class TodoTools implements McpToolSet {
     public List<SyncToolSpecification> tools(AgentTokenClass tokenClass) {
         // Members talk to the main agent only: the reader works from emails, and nobody asks it for a change.
         return tokenClass == AgentTokenClass.MAIN
-                ? List.of(listTodos(), addTodo(), closeTodo(household -> memberRequests.askingMember(household).isPresent()), changeTodo())
+                ? List.of(listTodos(), addTodo(), closeTodo(household -> memberRequests.askingMember(household).isPresent()), changeTodo(), prepareTodo())
                 : List.of(listTodos(), addTodo(), closeTodo(household -> false));
     }
 
@@ -114,6 +114,17 @@ public class TodoTools implements McpToolSet {
                         args.as(AgentTodoChange.class, "id"),
                         memberRequests.askingMember(household).orElseThrow(() -> new IllegalArgumentException(
                                 "No member asks for this now. Say what you found instead."))));
+    }
+
+    private SyncToolSpecification prepareTodo() {
+        return mcpTools.record("prepare_todo",
+                "Puts what you found or drafted on an open todo, so that a member can do it at once: the old and the new "
+                        + "price, a reference, the words for a message. Any todo can have it. It replaces what you prepared "
+                        + "before, and never the member's notes.",
+                Map.of("id", id("The todo's id from list_todos."),
+                        "prepared", string("The facts with their sources, or the draft, at most 2,000 characters. No links.")),
+                List.of("id", "prepared"),
+                (household, args) -> todos.prepare(household, args.uuid("id"), args.string("prepared")));
     }
 
     private static Todo.Closed closedBecause(ToolArguments args) {

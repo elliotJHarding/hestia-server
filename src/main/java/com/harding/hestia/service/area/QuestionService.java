@@ -7,16 +7,13 @@ import com.harding.hestia.entity.area.QuestionContent;
 import com.harding.hestia.entity.area.QuestionContent.QuickAnswer;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.FamilyGroup;
-import com.harding.hestia.repository.AppUserRepository;
 import com.harding.hestia.repository.QuestionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static com.harding.hestia.service.area.Fields.atMost;
@@ -38,21 +35,12 @@ public class QuestionService {
     private static final int MIN_ANSWERS = 2;
     private static final int MAX_ANSWERS = 5;
     private static final int MAX_FOOD_RULES = 12;
-    private static final Pattern TOPIC = Pattern.compile("[a-z0-9]+([.-][a-z0-9]+)*");
-
-    /** An email can make the agent ask a question, so a question must not work as a phishing message. */
-    private static final Pattern LINK = Pattern.compile("https?:|www\\.", Pattern.CASE_INSENSITIVE);
-    private static final Pattern SECRET = Pattern.compile(
-            "\\b(pass(word|code|phrase)|pin|cvv|(one-time|security|sort) code|(account|card) number)s?\\b",
-            Pattern.CASE_INSENSITIVE);
 
     private final QuestionRepository questions;
-    private final AppUserRepository members;
     private final Households households;
 
-    public QuestionService(QuestionRepository questions, AppUserRepository members, Households households) {
+    public QuestionService(QuestionRepository questions, Households households) {
         this.questions = questions;
-        this.members = members;
         this.households = households;
     }
 
@@ -77,8 +65,8 @@ public class QuestionService {
     @Transactional
     public QuestionView ask(UUID householdId, AgentQuestionInput input) {
         FamilyGroup household = households.get(householdId);
-        AppUser member = memberNamed(household, input.member());
-        String topic = topicOf(input);
+        AppUser member = households.memberNamed(household, input.member());
+        String topic = Topics.required(input.topic());
         return questions.findFirstByHouseholdAndMemberAndTopic(household, member, topic)
                 .map(QuestionService::view)
                 .orElseGet(() -> view(questions.save(newQuestion(household, member, topic, input))));
@@ -89,13 +77,13 @@ public class QuestionService {
     public QuestionView answer(AppUser member, UUID id, String answer) {
         return change(member, id, question -> {
             requireNotAnswered(question);
-            question.answer(requiredLong("answer", answer), nameOf(member));
+            question.answer(requiredLong("answer", answer), Households.nameOf(member));
         });
     }
 
     @Transactional
     public QuestionView changeAnswer(AppUser member, UUID id, String answer) {
-        return change(member, id, question -> question.answer(requiredLong("answer", answer), nameOf(member)));
+        return change(member, id, question -> question.answer(requiredLong("answer", answer), Households.nameOf(member)));
     }
 
     /** The member does not want this question. An answer can still come later. */
@@ -103,7 +91,7 @@ public class QuestionService {
     public QuestionView end(AppUser member, UUID id) {
         return change(member, id, question -> {
             requireNotAnswered(question);
-            question.end(nameOf(member));
+            question.end(Households.nameOf(member));
         });
     }
 
@@ -138,15 +126,6 @@ public class QuestionService {
         };
         requireSafe(question);
         return question;
-    }
-
-    private static String topicOf(AgentQuestionInput input) {
-        String topic = required("topic", input.topic());
-        if (topic.length() > 60 || !TOPIC.matcher(topic).matches()) {
-            throw new IllegalArgumentException(
-                    "topic must be lower-case words with dots or hyphens, like meals.shop-day, at most 60 characters.");
-        }
-        return topic;
     }
 
     private static List<String> factsOf(AgentQuestionInput input) {
@@ -184,42 +163,22 @@ public class QuestionService {
     private static void requireSafe(Question question) {
         Stream<String> answers = question.getContent().answers().stream()
                 .flatMap(quick -> Stream.of(quick.answer(), quick.then()));
-        Stream<String> shown = Stream.of(
+        List<String> shown = Stream.of(
                         Stream.of(question.getText(), question.getEvidence(), question.getContent().finding(),
                                 question.getGuess()),
                         question.getContent().facts().stream(),
                         answers)
                 .flatMap(texts -> texts)
-                .filter(Objects::nonNull);
-        shown.forEach(text -> {
-            if (LINK.matcher(text).find()) {
-                throw new IllegalArgumentException("A question cannot hold a link.");
-            }
-            if (SECRET.matcher(text).find()) {
-                throw new IllegalArgumentException("A question cannot ask for a password, a code or bank details.");
-            }
-        });
-    }
-
-    private AppUser memberNamed(FamilyGroup household, String name) {
-        if (name == null || name.isBlank()) {
-            return null;
-        }
-        return members.findAllByFamilyGroup(household).stream()
-                .filter(member -> nameOf(member).equalsIgnoreCase(name.strip()))
-                .findFirst()
-                .orElseThrow(() -> new ItemNotFoundException("The household has no member named " + name + "."));
-    }
-
-    private static String nameOf(AppUser member) {
-        return Actor.member(member).name();
+                .toList();
+        SafeText.requireNoLink("A question", shown.stream());
+        SafeText.requireNoSecret("A question", shown.stream());
     }
 
     private static QuestionView view(Question question) {
         return new QuestionView(question.getId(), question.getKind(), question.getTopic(), question.getText(),
                 question.getEvidence(), question.getContent().finding(), question.getContent().facts(),
                 question.getContent().answers(), question.getGuess(),
-                question.getMember() == null ? null : nameOf(question.getMember()), question.getStatus(),
+                question.getMember() == null ? null : Households.nameOf(question.getMember()), question.getStatus(),
                 question.getAnswer(), question.getAskedAt(), question.getDecidedBy(), question.getDecidedAt());
     }
 }

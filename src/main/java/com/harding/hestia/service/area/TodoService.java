@@ -54,6 +54,7 @@ import static com.harding.hestia.service.area.Fields.notNegative;
 import static com.harding.hestia.service.area.Fields.optional;
 import static com.harding.hestia.service.area.Fields.optionalLong;
 import static com.harding.hestia.service.area.Fields.required;
+import static com.harding.hestia.service.area.Fields.requiredLong;
 
 /**
  * The household's todos. Members add and close them in the app. The agent adds them from emails and chats.
@@ -181,6 +182,21 @@ public class TodoService {
             assign(todo, memberNamed(household, change.assignee()), askedBy.getId(), askedBy.shortName());
         }
         todo.setLastChange(Actor.AGENT.changeNow());
+        return view(todo);
+    }
+
+    /**
+     * The agent puts what it found or drafted on any open todo. The last change stays: it says who last changed what
+     * the todo asks for.
+     */
+    @Transactional
+    public TodoView prepare(UUID householdId, UUID id, String prepared) {
+        Todo todo = find(households.get(householdId), id);
+        if (!todo.isOpen()) {
+            throw new IllegalArgumentException("The todo is closed, so there is nothing to prepare.");
+        }
+        SafeText.requireNoLink("The prepared text", Stream.of(requiredLong("prepared", prepared)));
+        todo.setPrepared(prepared.strip());
         return view(todo);
     }
 
@@ -501,7 +517,7 @@ public class TodoService {
     }
 
     private static TodoView view(Todo todo) {
-        return new TodoView(todo.getId(), todo.getTitle(), todo.getNotes(), todo.getKind(), todo.getDueOn(),
+        return new TodoView(todo.getId(), todo.getTitle(), todo.getNotes(), todo.getPrepared(), todo.getKind(), todo.getDueOn(),
                 todo.getAmount(), todo.getVehicle() == null ? null : todo.getVehicle().getId(),
                 todo.getPolicy() == null ? null : todo.getPolicy().getId(),
                 todo.getHouseItem() == null ? null : todo.getHouseItem().getId(),

@@ -116,7 +116,8 @@ public final class AreaDtos {
                                  String sourceEmailId, String basis) {
     }
 
-    public record TodoView(UUID id, String title, String notes, TodoKind kind, LocalDate dueOn, BigDecimal amount,
+    /** prepared: what Hestia found or drafted for it. */
+    public record TodoView(UUID id, String title, String notes, String prepared, TodoKind kind, LocalDate dueOn, BigDecimal amount,
                            UUID vehicleId, UUID policyId, UUID houseItemId, UUID billId, TodoOrigin origin,
                            String basis, LocalDate createdOn, LocalDate closedOn, Todo.Closed closedBecause,
                            String closedBy, Source lastChange, Assignee assignee) {
