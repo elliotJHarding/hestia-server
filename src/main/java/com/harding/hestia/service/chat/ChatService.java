@@ -12,6 +12,7 @@ import com.harding.hestia.repository.CustomAreaRepository;
 import com.harding.hestia.repository.TodoRepository;
 import com.harding.hestia.service.chat.AgentReplyWorker.AgentRequest;
 import com.harding.hestia.service.agent.HouseholdAgents;
+import com.harding.hestia.service.area.PreferenceService;
 import com.harding.hestia.service.mcp.AgentGuides;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,7 @@ public class ChatService {
     private final AgentGuides guides;
     private final HouseholdAgents agents;
     private final AgentProperties properties;
+    private final PreferenceService preferences;
 
     public ChatService(ChatConversationRepository conversationRepository,
                        ChatMessageRepository messageRepository,
@@ -45,10 +47,12 @@ public class ChatService {
                        TodoRepository todoRepository,
                        AgentGuides guides,
                        HouseholdAgents agents,
-                       AgentProperties properties) {
+                       AgentProperties properties,
+                       PreferenceService preferences) {
         this.guides = guides;
         this.agents = agents;
         this.properties = properties;
+        this.preferences = preferences;
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.agentReplyWorker = agentReplyWorker;
@@ -128,6 +132,9 @@ public class ChatService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Hestia is still replying to your last message");
         }
 
+        String likes = conversation.isUnknownToAgent()
+                ? preferences.forTaskOf(member)
+                : preferences.changedSince(conversation.getUpdatedAt(), member);
         ChatMessage memberMessage = messageRepository.save(conversation.addMemberMessage(shownText));
         ChatMessage pendingReply = messageRepository.save(conversation.addPendingAgentReply());
 
@@ -136,7 +143,7 @@ public class ChatService {
                 pendingReply.getId(),
                 conversation.a2aContextId(),
                 "hestia-msg-" + memberMessage.getId(),
-                conversation.isUnknownToAgent() ? withChatContext(member, conversation, agentText) : agentText,
+                likes + (conversation.isUnknownToAgent() ? withChatContext(member, conversation, agentText) : agentText),
                 maxWait);
         afterCommit(() -> agentReplyWorker.fetchReplyLater(request));
         return conversation;

@@ -2,6 +2,7 @@ package com.harding.hestia.service.mail;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.harding.hestia.service.area.PreferenceService;
 import com.harding.hestia.entity.mail.IncomingMail;
 import com.harding.hestia.entity.mail.MailTriage;
 import com.harding.hestia.entity.mail.MailWatch;
@@ -71,6 +72,7 @@ public class MailTriageService {
     private final UnattendedWork unattendedWork;
     private final HouseholdAgents agents;
     private final AgentGuides guides;
+    private final PreferenceService preferences;
     private final PushNotifications notifications;
     private final QuietHours quietHours;
     private final TransactionTemplate transaction;
@@ -80,7 +82,7 @@ public class MailTriageService {
     public MailTriageService(MailWatchRepository watches, IncomingMailRepository incomingMail,
                              MailTriageRepository triages, HouseholdMailService householdMail, UrgentMailTodos urgentTodos,
                              DailyReviewService dailyReviews, UnattendedRuns runs, UnattendedWork unattendedWork,
-                             HouseholdAgents agents, AgentGuides guides, PushNotifications notifications, QuietHours quietHours,
+                             HouseholdAgents agents, AgentGuides guides, PreferenceService preferences, PushNotifications notifications, QuietHours quietHours,
                              TransactionTemplate transaction, ObjectMapper objectMapper,
                              @Value("${hestia.mail-triage.interval-minutes:15}") int intervalMinutes) {
         this.watches = watches;
@@ -93,6 +95,7 @@ public class MailTriageService {
         this.unattendedWork = unattendedWork;
         this.agents = agents;
         this.guides = guides;
+        this.preferences = preferences;
         this.notifications = notifications;
         this.quietHours = quietHours;
         this.transaction = transaction;
@@ -156,7 +159,7 @@ public class MailTriageService {
 
     private String taskFor(MailTriage triage) {
         List<IncomingMail> mail = incomingMail.findAllByTriageOrderByReceivedAt(triage);
-        return guides.forTask(BRIEF.formatted(triage.getMember().getPublicDetails().getName(), mail.size(), MAX_SEARCHES,
+        return preferences.forTaskOf(triage.getMember()) + guides.forTask(BRIEF.formatted(triage.getMember().getPublicDetails().getName(), mail.size(), MAX_SEARCHES,
                 mail.stream().map(this::line).collect(Collectors.joining("\n"))), "mail-triage");
     }
 

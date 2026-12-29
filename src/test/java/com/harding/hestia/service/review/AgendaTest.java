@@ -59,7 +59,7 @@ class AgendaTest {
     }
 
     private static Agenda agenda(boolean weekAhead, List<Event> events, List<UpcomingDate> dates, List<OpenTodo> todos) {
-        return new Agenda(TODAY, weekAhead, events, List.of(), dates, todos, List.of(), List.of(), List.of());
+        return new Agenda(TODAY, weekAhead, events, List.of(), dates, todos, List.of(), List.of(), List.of(), List.of());
     }
 
     private static Event eventIn(int days) {

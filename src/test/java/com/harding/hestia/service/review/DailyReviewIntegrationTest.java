@@ -17,6 +17,7 @@ import com.harding.hestia.repository.*;
 import com.harding.hestia.service.agent.A2aClient;
 import com.harding.hestia.service.agent.A2aTask;
 import com.harding.hestia.service.agent.AgentTokenService;
+import com.harding.hestia.service.area.Actor;
 import com.harding.hestia.service.area.FollowUpService;
 import com.harding.hestia.service.area.TodoService;
 import com.harding.hestia.service.calendar.CalendarGateway;
@@ -44,10 +45,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
@@ -92,6 +95,8 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
     private TestAgents agents;
     @Autowired
     private DailyReviewService dailyReviews;
+    @Autowired
+    private AgendaService agendas;
     @Autowired
     private DailyReviewRepository reviews;
     @Autowired
@@ -261,6 +266,23 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
         assertThat(refusal("save_brief", Map.of("lines", List.of(line, line, line, line, line, line)))).contains("The limit is 5");
     }
 
+    // --- patterns
+
+    @Test
+    void onceAWeekTheReviewSeesWhatTheMembersTurnedDownWhenItShowsAPattern() {
+        LocalDate weekAhead = TODAY.plusDays(3);
+        turnDown("Read the school newsletter");
+        turnDown("Read the club newsletter");
+        assertThat(agendas.agendaOf(household, weekAhead, Optional.empty()).turnedDown()).as("two are no pattern").isEmpty();
+
+        turnDown("Read the council newsletter");
+
+        assertThat(agendas.agendaOf(household, weekAhead, Optional.empty()).turnedDown())
+                .extracting(Agenda.TurnedDown::title, Agenda.TurnedDown::by)
+                .contains(tuple("Read the council newsletter", "Sam")).hasSize(3);
+        assertThat(agendas.agendaOf(household, TODAY, Optional.empty()).turnedDown()).as("not each day").isEmpty();
+    }
+
     // --- follow-ups
 
     @Test
@@ -382,6 +404,12 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
     private UUID aTodo(String title, LocalDate dueOn) {
         return todos.addFromAgent(household.getUuid(),
                 new AgentTodoInput(title, null, TodoKind.OTHER, dueOn, null, null, null, null, null, null, null)).id();
+    }
+
+    private void turnDown(String title) {
+        UUID fromAnEmail = todos.addFromAgent(household.getUuid(), new AgentTodoInput(title, null, TodoKind.OTHER, null, null,
+                null, null, null, null, "email of " + title, "Newsletter email")).id();
+        todos.remove(household.getUuid(), fromAnEmail, Actor.member(sam));
     }
 
     private JsonNode aFollowUp() {

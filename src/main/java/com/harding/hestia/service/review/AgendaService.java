@@ -3,6 +3,13 @@ package com.harding.hestia.service.review;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.harding.hestia.service.review.Agenda.TurnedDown.What;
+import com.harding.hestia.service.review.Agenda.TurnedDown;
+import com.harding.hestia.service.calendar.EventTime;
+import com.harding.hestia.entity.review.FollowUp;
+import com.harding.hestia.entity.area.TodoOrigin;
+import com.harding.hestia.entity.area.Todo;
+import com.harding.hestia.entity.area.Question;
 import com.harding.hestia.dto.area.AreaDtos.QuestionView;
 import com.harding.hestia.dto.area.AreaDtos.TodoView;
 import com.harding.hestia.dto.review.ReviewDtos.FollowUpView;
@@ -32,12 +39,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** Collects the {@link Agenda} of a household. Not transactional: it reads the members' calendars at Google. */
 @Service
 class AgendaService {
 
     private static final int DATE_DAYS = 90;
+    private static final int TURNED_DOWN_DAYS = 30;
 
     private final ComingUpService comingUp;
     private final UpcomingDatesService dates;
@@ -62,18 +71,44 @@ class AgendaService {
         this.weekAheadDay = weekAheadDay;
     }
 
+    /** Only what every member can see, because a suggestion from it goes to the household. */
+    private List<TurnedDown> turnedDown(FamilyGroup household, LocalDate today) {
+        LocalDate from = today.minusDays(TURNED_DOWN_DAYS);
+        List<TurnedDown> all = Stream.of(
+                        todos.list(household.getUuid(), today).stream()
+                                .filter(todo -> todo.origin() == TodoOrigin.AGENT && todo.closedBecause() == Todo.Closed.NOT_NEEDED)
+                                .filter(todo -> !Actor.AGENT.name().equals(todo.closedBy()))
+                                .map(todo -> new TurnedDown(What.TODO, todo.title(), todo.basis(), todo.closedOn(), todo.closedBy())),
+                        questions.list(household.getUuid()).stream()
+                                .filter(question -> question.member() == null && question.status() == Question.Status.ENDED)
+                                .map(question -> new TurnedDown(What.QUESTION, question.text(), question.evidence(), dayOf(question.decidedAt()), question.decidedBy())),
+                        followUps.list(household.getUuid()).stream()
+                                .filter(followUp -> followUp.member() == null && followUp.status() == FollowUp.Status.ENDED)
+                                .map(followUp -> new TurnedDown(What.FOLLOW_UP, followUp.question(), followUp.basis(), dayOf(followUp.closedAt()), followUp.closedBy())))
+                .flatMap(found -> found)
+                .filter(found -> !found.on().isBefore(from))
+                .toList();
+        return all.size() < TurnedDown.PATTERN ? List.of() : all;
+    }
+
+    private static LocalDate dayOf(Instant instant) {
+        return LocalDate.ofInstant(instant, EventTime.ZONE);
+    }
+
     Agenda agendaOf(FamilyGroup household, LocalDate today, Optional<DailyReview> last) {
         LocalDate lastDay = last.map(DailyReview::getDay).orElse(today.minusDays(1));
         Instant since = last.map(DailyReview::getStartedAt).orElse(Instant.EPOCH);
         Set<String> notRead = new LinkedHashSet<>();
         List<Agenda.Event> events = events(household, today, notRead);
-        return new Agenda(today, today.getDayOfWeek() == weekAheadDay, events, List.copyOf(notRead),
+        boolean weekAhead = today.getDayOfWeek() == weekAheadDay;
+        return new Agenda(today, weekAhead, events, List.copyOf(notRead),
                 dates.upcoming(household.getUuid(), DATE_DAYS, today),
                 todos.list(household.getUuid(), today).stream()
                         .filter(todo -> todo.closedOn() == null)
                         .map(todo -> openTodo(todo, today, lastDay)).toList(),
                 followUps.list(household.getUuid()).stream().filter(followUp -> isOpenOrDecidedSince(followUp, since)).toList(),
                 questions.list(household.getUuid()).stream().filter(question -> isDecidedSince(question, since)).toList(),
+                weekAhead ? turnedDown(household, today) : List.of(),
                 last.map(DailyReview::getBrief).orElse(List.<BriefLine>of()));
     }
 

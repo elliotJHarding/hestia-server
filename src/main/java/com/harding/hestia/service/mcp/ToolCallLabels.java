@@ -1,5 +1,7 @@
 package com.harding.hestia.service.mcp;
 
+import com.harding.hestia.dto.preference.PreferenceDtos.PreferenceView;
+import com.harding.hestia.entity.preference.Preference;
 import com.harding.hestia.service.calendar.CalendarChangeService.Added;
 import com.harding.hestia.service.calendar.CalendarChangeService.Changed;
 import com.harding.hestia.service.calendar.CalendarChangeService.Outcome;
@@ -38,6 +40,8 @@ final class ToolCallLabels {
             case "list_questions" -> "Checking what you told Hestia";
             case "list_follow_ups" -> "Looking at what is still open";
             case "list_missing_logos" -> "Checking which logos are missing";
+            case "list_preferences" -> "Checking what you like";
+            case "save_preference" -> "Remembering this";
             case "ask_member" -> "Asking a question on Home";
             default -> "Saving what it found";
         };
@@ -83,9 +87,18 @@ final class ToolCallLabels {
             case "save_follow_up" -> "Kept something to check later";
             case "close_follow_up" -> "Settled something that was open";
             case "prepare_todo" -> "Prepared a todo";
+            case "list_preferences" -> "Checked what you like";
+            case "save_preference" -> remembered((PreferenceView) result);
             case "ask_member" -> "Asked a question on Home";
             default -> "Used " + tool.replace('_', ' ');
         };
+    }
+
+    /** The words show only when they are kept: then one chat waits, so no other member reads them. */
+    private static String remembered(PreferenceView preference) {
+        return preference.status() == Preference.Status.KEPT
+                ? "Remembered “%s”".formatted(preference.text())
+                : "Asked on Home if it should remember something";
     }
 
     private static boolean isDone(Object result) {

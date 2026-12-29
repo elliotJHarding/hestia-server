@@ -1,6 +1,7 @@
 package com.harding.hestia.service.mcp;
 
 import com.harding.hestia.entity.agent.AgentTokenClass;
+import com.harding.hestia.service.chat.MemberRequests;
 import com.harding.hestia.service.mail.HouseholdMailService;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import org.springframework.stereotype.Component;
@@ -24,10 +25,12 @@ public class MailTools implements McpToolSet {
     static final int MAX_RESULTS = 50;
 
     private final HouseholdMailService mail;
+    private final MemberRequests memberRequests;
     private final McpTools mcpTools;
 
-    public MailTools(HouseholdMailService mail, McpTools mcpTools) {
+    public MailTools(HouseholdMailService mail, MemberRequests memberRequests, McpTools mcpTools) {
         this.mail = mail;
+        this.memberRequests = memberRequests;
         this.mcpTools = mcpTools;
     }
 
@@ -53,8 +56,8 @@ public class MailTools implements McpToolSet {
                         "max", integer("The most messages to give. Default: %d. At most %d."
                                 .formatted(DEFAULT_RESULTS, MAX_RESULTS))),
                 List.of("query"),
-                (caller, args) -> mail.search(caller.householdId(), caller.tokenId(), args.string("query"),
-                        args.string("member"), maxResults(args)));
+                markingTheChat((caller, args) -> mail.search(caller.householdId(), caller.tokenId(), args.string("query"),
+                        args.string("member"), maxResults(args))));
     }
 
     private SyncToolSpecification readMail() {
@@ -64,7 +67,7 @@ public class MailTools implements McpToolSet {
                         + "Each read counts towards an hourly limit, and the member sees it in the app.",
                 Map.of("id", string("The message id from search_mail.")),
                 List.of("id"),
-                (caller, args) -> mail.read(caller.householdId(), caller.tokenId(), args.string("id")));
+                markingTheChat((caller, args) -> mail.read(caller.householdId(), caller.tokenId(), args.string("id"))));
     }
 
     private SyncToolSpecification readAttachment() {
@@ -76,8 +79,16 @@ public class MailTools implements McpToolSet {
                         "id", string("The message id from search_mail."),
                         "name", string("The attachment name, exactly as search_mail or read_mail gives it.")),
                 List.of("id", "name"),
-                (caller, args) -> mail.readAttachment(caller.householdId(), caller.tokenId(), args.string("id"),
-                        args.string("name")));
+                markingTheChat((caller, args) -> mail.readAttachment(caller.householdId(), caller.tokenId(), args.string("id"),
+                        args.string("name"))));
+    }
+
+    /** Even a sender or a subject is text from outside, so a search counts too. */
+    private McpTools.CallerHandler markingTheChat(McpTools.CallerHandler handler) {
+        return (caller, args) -> {
+            memberRequests.mailIsRead(caller.householdId());
+            return handler.apply(caller, args);
+        };
     }
 
     private static int maxResults(ToolArguments args) {

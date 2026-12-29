@@ -1,5 +1,6 @@
 package com.harding.hestia.service.review;
 
+import com.harding.hestia.service.area.PreferenceService;
 import com.harding.hestia.entity.agent.UnattendedRun.Status;
 import com.harding.hestia.entity.review.DailyReview;
 import com.harding.hestia.entity.user.AppUser;
@@ -58,6 +59,7 @@ public class DailyReviewService {
     private final UnattendedRuns runs;
     private final UnattendedWork unattendedWork;
     private final AgentGuides guides;
+    private final PreferenceService preferences;
     private final UrgentMailTodos urgentMailTodos;
     private final PushNotifications notifications;
     private final QuietHours quietHours;
@@ -67,6 +69,7 @@ public class DailyReviewService {
     public DailyReviewService(DailyReviewRepository reviews, AgentTokenRepository agentTokens, HouseholdAgents agents,
                               AppUserRepository members,
                               AgendaService agendas, UnattendedRuns runs, UnattendedWork unattendedWork, AgentGuides guides,
+                              PreferenceService preferences,
                               UrgentMailTodos urgentMailTodos, PushNotifications notifications, QuietHours quietHours,
                               TransactionTemplate transaction,
                               @Value("${hestia.daily-review.enabled:false}") boolean enabled) {
@@ -78,6 +81,7 @@ public class DailyReviewService {
         this.runs = runs;
         this.unattendedWork = unattendedWork;
         this.guides = guides;
+        this.preferences = preferences;
         this.urgentMailTodos = urgentMailTodos;
         this.notifications = notifications;
         this.quietHours = quietHours;
@@ -164,7 +168,8 @@ public class DailyReviewService {
     }
 
     private void runLater(DailyReview review) {
-        runs.runLater(review.getId(), reviews, run -> guides.forTask(TASK.formatted(run.getAgenda()), "daily-review"));
+        runs.runLater(review.getId(), reviews, run -> preferences.forTaskOf(run.getHousehold())
+                + guides.forTask(TASK.formatted(run.getAgenda()), "daily-review"));
     }
 
     /** One notification for each member who has lines. It takes the night's urgent todos with it. */

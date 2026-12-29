@@ -22,11 +22,13 @@ import java.util.stream.Stream;
  * @param weekAhead        true on the one day of the week when the brief covers the next 7 days
  * @param calendarsNotRead the members whose calendars Hestia could not read now
  * @param newAnswers       the questions that a member answered or ended since the last review
+ * @param turnedDown       what the members did not want from Hestia in the last 30 days. Only with weekAhead, and only when
+ *                         there is enough of it to show a pattern
  * @param lastBrief        what the household read last
  */
 record Agenda(LocalDate today, boolean weekAhead, List<Event> events, List<String> calendarsNotRead,
               List<UpcomingDate> dates, List<OpenTodo> todos, List<FollowUpView> followUps,
-              List<QuestionView> newAnswers, List<BriefLine> lastBrief) {
+              List<QuestionView> newAnswers, List<TurnedDown> turnedDown, List<BriefLine> lastBrief) {
 
     /** An event is near from this many days before it. */
     private static final int EVENT_NEAR_DAYS = 2;
@@ -39,6 +41,15 @@ record Agenda(LocalDate today, boolean weekAhead, List<Event> events, List<Strin
     /** mention: why the brief names this todo today, or null when today is not a day for it. */
     record OpenTodo(UUID id, String title, String notes, String prepared, TodoKind kind, LocalDate dueOn, BigDecimal amount,
                     String assignee, String basis, Mention mention) {
+    }
+
+    /** A todo that a member closed as not needed, or a question or a follow-up that a member ended. */
+    record TurnedDown(What what, String title, String basis, LocalDate on, String by) {
+
+        enum What { TODO, QUESTION, FOLLOW_UP }
+
+        /** Fewer than this is no pattern. */
+        static final int PATTERN = 3;
     }
 
     enum Mention {

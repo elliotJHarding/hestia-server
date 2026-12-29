@@ -4,6 +4,7 @@ import com.harding.hestia.service.crypto.EncryptedTextConverter;
 import com.harding.hestia.entity.area.Todo;
 import com.harding.hestia.entity.user.AppUser;
 import jakarta.persistence.*;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -40,6 +41,11 @@ public class ChatConversation {
     /** Null for a chat that the member started. */
     @Enumerated(EnumType.STRING)
     private ChatTask task;
+
+    /** True once the agent searched or read mail while this chat waited. An email can then speak through the chat. */
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    private boolean mailRead;
 
     @Column(nullable = false)
     private Instant updatedAt;
@@ -90,6 +96,10 @@ public class ChatConversation {
         return messages.stream().noneMatch(ChatMessage::isCompletedAgentReply);
     }
 
+    public void mailWasRead() {
+        mailRead = true;
+    }
+
     public String a2aContextId() {
         return "hestia-chat-" + id;
     }
@@ -106,6 +116,7 @@ public class ChatConversation {
     public String getTitle() { return title; }
     public UUID getTodoId() { return todoId; }
     public ChatTask getTask() { return task; }
+    public boolean isMailRead() { return mailRead; }
     public Instant getUpdatedAt() { return updatedAt; }
     public List<ChatMessage> getMessages() { return messages; }
 }

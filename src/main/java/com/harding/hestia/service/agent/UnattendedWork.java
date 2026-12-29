@@ -1,11 +1,13 @@
 package com.harding.hestia.service.agent;
 
 import com.harding.hestia.entity.agent.UnattendedRun.Status;
+import com.harding.hestia.entity.preference.Preference;
 import com.harding.hestia.entity.review.DailyReview;
 import com.harding.hestia.repository.CalendarNoteRepository;
 import com.harding.hestia.repository.ChatMessageRepository;
 import com.harding.hestia.repository.DailyReviewRepository;
 import com.harding.hestia.repository.MailTriageRepository;
+import com.harding.hestia.repository.PreferenceRepository;
 import com.harding.hestia.repository.QuestionRepository;
 import org.springframework.stereotype.Component;
 
@@ -32,25 +34,33 @@ public class UnattendedWork {
      * An answer to a question becomes a fact, so an email must not choose what Hestia asks. Nor must an email write
      * on a member's own todo.
      */
-    private static final Set<String> NOT_IN_A_TRIAGE = Set.of("save_calendar_note", "ask_member", "prepare_todo");
+    private static final Set<String> NOT_IN_A_TRIAGE = Set.of("save_calendar_note", "ask_member", "prepare_todo",
+            "save_preference");
 
     private final MailTriageRepository triages;
     private final DailyReviewRepository reviews;
     private final ChatMessageRepository messages;
     private final QuestionRepository questions;
     private final CalendarNoteRepository calendarNotes;
+    private final PreferenceRepository preferences;
 
     public UnattendedWork(MailTriageRepository triages, DailyReviewRepository reviews, ChatMessageRepository messages,
-                          QuestionRepository questions, CalendarNoteRepository calendarNotes) {
+                          QuestionRepository questions, CalendarNoteRepository calendarNotes,
+                          PreferenceRepository preferences) {
         this.triages = triages;
         this.reviews = reviews;
         this.messages = messages;
         this.questions = questions;
         this.calendarNotes = calendarNotes;
+        this.preferences = preferences;
     }
 
     public boolean isRunning(UUID householdId) {
         return isTriageRunning(householdId) || runningReview(householdId).isPresent();
+    }
+
+    public boolean isReviewRunning(UUID householdId) {
+        return runningReview(householdId).isPresent();
     }
 
     /** One agent run at a time in a household: each run starts a container on the agent's small server. */
@@ -79,6 +89,10 @@ public class UnattendedWork {
             case "save_calendar_note" -> calendarNotes.findByHousehold_UuidAndCalendarId(review.getHousehold().getUuid(),
                             String.valueOf(arguments.get("calendarId")))
                     .map(note -> "This calendar has a purpose already. Only a member can change it, in a chat.");
+            case "save_preference" -> preferences.existsByHouseholdAndStatusAndCreatedAtAfter(review.getHousehold(),
+                    Preference.Status.SUGGESTED, review.getStartedAt())
+                    ? Optional.of("A review suggests one preference at most, and you suggested one.")
+                    : Optional.empty();
             default -> Optional.empty();
         };
     }

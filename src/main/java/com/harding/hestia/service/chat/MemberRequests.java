@@ -1,5 +1,6 @@
 package com.harding.hestia.service.chat;
 
+import com.harding.hestia.service.area.Actor;
 import com.harding.hestia.entity.chat.ChatConversation;
 import com.harding.hestia.entity.chat.ChatMessage;
 import com.harding.hestia.entity.user.AppUser;
@@ -7,6 +8,7 @@ import com.harding.hestia.repository.ChatMessageRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,5 +34,30 @@ public class MemberRequests {
                 .max((first, second) -> first.getId().compareTo(second.getId()))
                 .map(ChatMessage::getConversation)
                 .map(ChatConversation::getOwner);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isAsking(UUID householdId, String name) {
+        return messages.findPendingRepliesOfHousehold(householdId).stream()
+                .map(ChatMessage::getConversation)
+                .filter(chat -> chat.getTask() == null)
+                .anyMatch(chat -> Actor.member(chat.getOwner()).name().equalsIgnoreCase(name.strip()));
+    }
+
+    /**
+     * Whether a tool call can only come from a member's own words: one chat waits, a member started it, and no mail
+     * was read in it. With two chats, the call can be from either.
+     */
+    @Transactional(readOnly = true)
+    public boolean isSurelyAMembersOwnWord(UUID householdId) {
+        List<ChatConversation> waiting = messages.findPendingRepliesOfHousehold(householdId).stream()
+                .map(ChatMessage::getConversation).toList();
+        return waiting.size() == 1 && waiting.getFirst().getTask() == null && !waiting.getFirst().isMailRead();
+    }
+
+    /** The agent is about to see mail, for any of the chats that wait. */
+    @Transactional
+    public void mailIsRead(UUID householdId) {
+        messages.findPendingRepliesOfHousehold(householdId).forEach(reply -> reply.getConversation().mailWasRead());
     }
 }

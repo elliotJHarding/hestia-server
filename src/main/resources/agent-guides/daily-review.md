@@ -12,6 +12,7 @@ The task message gives it as JSON:
 - `todos`: the open todos. `mention` says why today is a day to name one: NEW, IN_7_DAYS, TOMORROW or TODAY. When it is null, name the todo only if you found something new for it.
 - `followUps`: what you must find out or remind a member of, and what a member answered or ended since the last review.
 - `newAnswers`: the questions that a member answered or ended since the last review.
+- `turnedDown`: what the members did not want from you in the last 30 days. It comes once a week, and only when there is enough.
 - `lastBrief`: what the members read last.
 - `calendarsNotRead`: the members whose calendars you cannot see today.
 
@@ -27,7 +28,8 @@ The task message gives it as JSON:
 5. When something is not clear and you can find it out later, add a follow-up with `hestia__save_follow_up`.
 6. When only a member knows it and the answer changes what you do, ask one question with `hestia__ask_member`. One review asks one question at most.
 7. When a calendar has no purpose, work it out as the `calendar` guide says, and save it.
-8. Write the brief with `hestia__save_brief`.
+8. When `turnedDown` shows a clear pattern, at least 3 of the same type, suggest one preference with `hestia__save_preference`: "No todos about newsletters." Say in `basis` what you saw, like "You removed 4 newsletter todos this month". A member decides on Home. First look in `hestia__list_preferences`: never suggest a topic that is NOT_WANTED. With no clear pattern, suggest nothing. Do not put the suggestion in the brief.
+9. Write the brief with `hestia__save_brief`.
 
 ## The brief
 
