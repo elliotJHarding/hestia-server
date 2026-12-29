@@ -56,6 +56,21 @@ public class PushNotifications {
                 Map.of("screen", "todos", "todoId", todoId.toString())));
     }
 
+    /** The member asked for the job, so this also comes in the night. */
+    public void webJobNeedsMember(AppUser member, UUID todoId) {
+        webJob(member, todoId, "Hestia needs you to go on with your todo");
+    }
+
+    public void webJobEnded(AppUser member, UUID todoId, boolean done) {
+        webJob(member, todoId, done ? "Hestia finished the work on your todo" : "Hestia could not finish your todo");
+    }
+
+    /** Not the todo's title or the runner's words: the words of an email or a website can reach them. */
+    private void webJob(AppUser member, UUID todoId, String body) {
+        String tag = "web-job-" + todoId;
+        sendSafely(member, new PushMessage("Hestia", body, Map.of("screen", "todos", "todoId", todoId.toString(), "tag", tag), tag));
+    }
+
     public void mailAccessLost(AppUser member) {
         sendSafely(member, new PushMessage("Hestia", "Hestia can no longer read your inbox. Connect it again.",
                 Map.of("screen", "household")));

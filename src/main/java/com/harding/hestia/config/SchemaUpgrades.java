@@ -28,6 +28,8 @@ class SchemaUpgrades implements ApplicationRunner {
         jdbc.execute("alter table chat_conversation drop constraint if exists chat_conversation_task_check");
         // The same for TodoKind (WARRANTY and METER_READING, 2026-12-20).
         jdbc.execute("alter table todo drop constraint if exists todo_kind_check");
+        // The same for AgentTokenClass (RUNNER, 2026-12-29).
+        jdbc.execute("alter table agent_token drop constraint if exists agent_token_token_class_check");
         // Problem items moved from a JSON list on the car to todos, and a failed payment moved from the policy
         // status to a PAYMENT todo (2026-12-20). The branch held the only data, which moved by hand before this ran.
         jdbc.execute("alter table vehicle drop column if exists attention");

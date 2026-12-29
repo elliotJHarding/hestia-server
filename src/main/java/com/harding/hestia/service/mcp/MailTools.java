@@ -36,6 +36,7 @@ public class MailTools implements McpToolSet {
         return switch (tokenClass) {
             case MAIN -> List.of(searchMail(), readMail(), readAttachment());
             case READER -> List.of(readMail(), readAttachment());
+            case RUNNER -> List.of();
         };
     }
 

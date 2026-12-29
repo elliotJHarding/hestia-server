@@ -2,6 +2,7 @@ package com.harding.hestia.config.security;
 
 import com.harding.hestia.repository.AppUserRepository;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
+import com.harding.hestia.config.LiveConnectionConfig;
 import com.harding.hestia.config.McpServerConfig;
 import com.harding.hestia.entity.agent.AgentTokenClass;
 import com.harding.hestia.service.agent.AgentTokenService;
@@ -57,6 +58,8 @@ public class WebSecurityConfig {
                 "/mail/outlook/callback",
                 // Who sent an invite: the invited person sees it before they sign in. To accept it, they sign in.
                 "/invites/*",
+                // The member's live connection to a web job. Its one-time ticket is the permission.
+                LiveConnectionConfig.MEMBER_PATH,
                 // How an agent connects itself. The keys need a pairing code, which a member made.
                 "/agent-setup",
                 "/agent-setup/keys",
@@ -80,16 +83,19 @@ public class WebSecurityConfig {
      * pictures there, because MCP cannot carry a file.
      */
     private static final String AGENT_API = "/agent/**";
+    /** The runner has the least: its token opens only its web jobs, and no other token opens those. */
+    private static final String RUNNER_API = "/runner/**";
 
     @Bean
     @Order(2)
     public SecurityFilterChain agentSecurityFilterChain(HttpSecurity http, AgentTokenService agentTokenService) throws Exception {
         http
-            .securityMatcher(McpServerConfig.MAIN_PATH, McpServerConfig.READER_PATH, AGENT_API)
+            .securityMatcher(McpServerConfig.MAIN_PATH, McpServerConfig.READER_PATH, AGENT_API, RUNNER_API)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .addFilterBefore(new AgentTokenAuthenticationFilter(agentTokenService), AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(authorize -> authorize
                 .requestMatchers(McpServerConfig.READER_PATH).hasAuthority(AgentAuthentication.authorityOf(AgentTokenClass.READER))
+                .requestMatchers(RUNNER_API).hasAuthority(AgentAuthentication.authorityOf(AgentTokenClass.RUNNER))
                 .anyRequest().hasAuthority(AgentAuthentication.authorityOf(AgentTokenClass.MAIN))
             )
             .exceptionHandling(exceptions -> exceptions
