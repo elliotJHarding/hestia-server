@@ -33,10 +33,9 @@ public class WebJobPlan extends UnattendedRun {
     @Column(columnDefinition = "text")
     private String brief;
 
-    /** One on each line. */
-    @Convert(converter = EncryptedTextConverter.class)
+    @Convert(converter = JobQuestionsConverter.class)
     @Column(columnDefinition = "text")
-    private String questions;
+    private List<JobQuestion> questions = List.of();
 
     protected WebJobPlan() {
     }
@@ -47,9 +46,9 @@ public class WebJobPlan extends UnattendedRun {
         this.member = member;
     }
 
-    public void write(String brief, List<String> questions) {
+    public void write(String brief, List<JobQuestion> questions) {
         this.brief = brief;
-        this.questions = String.join("\n", questions);
+        this.questions = questions;
     }
 
     @Override
@@ -65,5 +64,5 @@ public class WebJobPlan extends UnattendedRun {
     public Todo getTodo() { return todo; }
     public AppUser getMember() { return member; }
     public String getBrief() { return brief; }
-    public List<String> getQuestions() { return questions == null ? List.of() : questions.lines().toList(); }
+    public List<JobQuestion> getQuestions() { return questions; }
 }

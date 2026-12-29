@@ -1,5 +1,6 @@
 package com.harding.hestia.dto.area;
 
+import com.harding.hestia.entity.area.JobQuestion;
 import com.fasterxml.jackson.annotation.JsonRawValue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.harding.hestia.entity.area.WebJob;
@@ -32,11 +33,11 @@ public final class WebJobDtos {
     }
 
     /** What the household's agent wrote for a job. The questions are for the member. */
-    public record WebJobPlanView(State state, String brief, List<String> questions) {
+    public record WebJobPlanView(State state, String brief, List<JobQuestion> questions) {
         public enum State { PREPARING, READY, FAILED }
     }
 
-    public record WebJobPlanInput(UUID planId, String brief, List<String> questions) {
+    public record WebJobPlanInput(UUID planId, String brief, List<JobQuestion> questions) {
     }
 
     public record RunnerStep(String text) {

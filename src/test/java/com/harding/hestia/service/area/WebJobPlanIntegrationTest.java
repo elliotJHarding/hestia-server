@@ -95,13 +95,20 @@ class WebJobPlanIntegrationTest extends BaseControllerTest {
     @Test
     void theAgentWritesTheJobAndAsksOnlyWhatItCouldNotFind() throws Exception {
         theAgent(planId -> tools.call("save_web_job_plan",
-                Map.of("planId", planId, "brief", BRIEF, "questions", List.of("What is the most that you want to pay?"))));
+                Map.of("planId", planId, "brief", BRIEF, "questions", List.of(
+                        Map.of("kind", "ONE_OF", "text", "Who should do it?", "options", List.of("British Gas", "Someone local"),
+                                "suggested", List.of("British Gas"), "because", "last time"),
+                        Map.of("kind", "AMOUNT", "text", "What is the most that you want to pay?")))));
 
         start(alex).andExpect(status().isOk());
 
         await().atMost(Duration.ofSeconds(10)).until(() -> planOf(alex).get("state").asText().equals("READY"));
         assertThat(planOf(alex).get("brief").asText()).isEqualTo(BRIEF);
-        assertThat(planOf(alex).at("/questions/0").asText()).isEqualTo("What is the most that you want to pay?");
+        JsonNode company = planOf(alex).at("/questions/0");
+        assertThat(company.at("/options/1").asText()).isEqualTo("Someone local");
+        assertThat(company.at("/suggested/0").asText()).isEqualTo("British Gas");
+        assertThat(company.get("because").asText()).isEqualTo("last time");
+        assertThat(planOf(alex).at("/questions/1/kind").asText()).isEqualTo("AMOUNT");
         assertThat(taskSent()).contains("[Hestia guide: web-job]", "title: Book the boiler service");
         // The agent can look in Alex's inbox for it.
         mockMvc.perform(authenticatedGet(planUrl, sam)).andExpect(status().isNotFound());

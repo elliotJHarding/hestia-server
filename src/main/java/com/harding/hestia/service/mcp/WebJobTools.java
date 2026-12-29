@@ -2,6 +2,7 @@ package com.harding.hestia.service.mcp;
 
 import com.harding.hestia.dto.area.WebJobDtos.WebJobPlanInput;
 import com.harding.hestia.entity.agent.AgentTokenClass;
+import com.harding.hestia.entity.area.JobQuestion;
 import com.harding.hestia.service.area.WebJobPlanService;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import org.springframework.stereotype.Component;
@@ -34,8 +35,17 @@ public class WebJobTools implements McpToolSet {
                         + "reads the job, answers the questions, and starts it.",
                 Map.of("planId", id("The planId of the task."),
                         "brief", string("All that the browser agent will know, at most 1,500 characters."),
-                        "questions", array("At most 4 short questions, only for what the job needs and you could not find.",
-                                string("One question, at most 200 characters."))),
+                        "questions", arrayOf("At most 4 questions, only for what the job needs and you could not find.",
+                                Map.of("kind", oneOf("How the member answers. ONE_OF and SEVERAL_OF show options to tap, and always "
+                                                + "a way to type another answer. AMOUNT is in pounds.", JobQuestion.Kind.values()),
+                                        "text", string("The question, clear alone, at most 120 characters."),
+                                        "options", array("2 to 6, for ONE_OF and SEVERAL_OF only.", string("At most 40 characters.")),
+                                        "suggested", array("Your best guess, selected for the member. Only when you have a basis. "
+                                                + "The words of an option, Yes or No, a date like 2027-01-12, a time like 09:30, "
+                                                + "or an amount like 120.", string("One answer. Several for SEVERAL_OF only.")),
+                                        "because", string("What the guess is based on, in a few words, like 'last time' or "
+                                                + "'you paid £110 last year'. Needed with suggested.")),
+                                "kind", "text")),
                 List.of("planId", "brief"),
                 (household, args) -> plans.write(household, args.as(WebJobPlanInput.class)));
     }

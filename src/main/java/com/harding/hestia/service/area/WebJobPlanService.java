@@ -4,6 +4,7 @@ import com.harding.hestia.dto.area.WebJobDtos.WebJobPlanInput;
 import com.harding.hestia.dto.area.WebJobDtos.WebJobPlanView;
 import com.harding.hestia.dto.area.WebJobDtos.WebJobPlanView.State;
 import com.harding.hestia.entity.agent.UnattendedRun;
+import com.harding.hestia.entity.area.JobQuestion;
 import com.harding.hestia.entity.area.Todo;
 import com.harding.hestia.entity.area.WebJobPlan;
 import com.harding.hestia.entity.user.AppUser;
@@ -36,7 +37,6 @@ public class WebJobPlanService {
     private static final Duration GOOD_FOR = Duration.ofMinutes(10);
     private static final Duration LONGEST_WAIT = Duration.ofMinutes(3);
     private static final int MOST_QUESTIONS = 4;
-    private static final int LONGEST_QUESTION = 200;
 
     private static final String TASK = """
             [Hestia task. Member: %s. They wait for this on the "Do it for me" form, and cannot answer in this session.]
@@ -94,11 +94,11 @@ public class WebJobPlanService {
         WebJobPlan plan = Optional.ofNullable(input.planId()).flatMap(plans::findById)
                 .filter(found -> found.householdId().equals(householdId) && found.getStatus() == UnattendedRun.Status.RUNNING)
                 .orElseThrow(() -> new IllegalArgumentException("Only the task that Hestia started can write this plan. Use its planId."));
-        List<String> questions = Optional.ofNullable(input.questions()).orElse(List.of()).stream()
-                .map(question -> question.strip().replaceAll("\\s+", " ")).filter(question -> !question.isEmpty()).toList();
-        if (questions.size() > MOST_QUESTIONS || questions.stream().anyMatch(question -> question.length() > LONGEST_QUESTION)) {
-            throw new IllegalArgumentException("Give at most %d questions, each at most %d characters.".formatted(MOST_QUESTIONS, LONGEST_QUESTION));
+        List<JobQuestion> questions = Optional.ofNullable(input.questions()).orElse(List.of());
+        if (questions.size() > MOST_QUESTIONS) {
+            throw new IllegalArgumentException("Give at most %d questions.".formatted(MOST_QUESTIONS));
         }
+        questions.forEach(JobQuestion::check);
         plan.write(requiredLong("brief", input.brief()), questions);
         return Map.of("saved", true);
     }
