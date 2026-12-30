@@ -20,6 +20,7 @@ import java.util.UUID;
 public class ChatConversation {
 
     private static final int TITLE_LENGTH = 60;
+    private static final String PICTURE_TITLE = "Photo";
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -76,9 +77,10 @@ public class ChatConversation {
         return conversation;
     }
 
+    /** The first message names the chat. A message can be pictures only, with empty text. */
     public ChatMessage addMemberMessage(String text) {
         if (title == null) {
-            title = text.length() <= TITLE_LENGTH ? text : text.substring(0, TITLE_LENGTH - 1).strip() + "…";
+            title = text.isEmpty() ? PICTURE_TITLE : text.length() <= TITLE_LENGTH ? text : text.substring(0, TITLE_LENGTH - 1).strip() + "…";
         }
         return add(ChatMessage.fromMember(this, text));
     }

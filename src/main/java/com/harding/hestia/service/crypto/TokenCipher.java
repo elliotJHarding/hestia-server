@@ -38,13 +38,21 @@ public class TokenCipher {
     }
 
     public byte[] seal(String plainText) {
+        return seal(plainText.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public byte[] seal(byte[] plain) {
         byte[] iv = new byte[IV_BYTES];
         random.nextBytes(iv);
-        byte[] cipherText = run(Cipher.ENCRYPT_MODE, iv, plainText.getBytes(StandardCharsets.UTF_8));
+        byte[] cipherText = run(Cipher.ENCRYPT_MODE, iv, plain);
         return ByteBuffer.allocate(1 + IV_BYTES + cipherText.length).put(VERSION).put(iv).put(cipherText).array();
     }
 
     public String open(byte[] sealed) {
+        return new String(openBytes(sealed), StandardCharsets.UTF_8);
+    }
+
+    public byte[] openBytes(byte[] sealed) {
         if (!isSealed(sealed)) {
             throw new IllegalArgumentException("Not a sealed value of version " + VERSION);
         }
@@ -53,7 +61,7 @@ public class TokenCipher {
         buffer.get(iv);
         byte[] cipherText = new byte[buffer.remaining()];
         buffer.get(cipherText);
-        return new String(run(Cipher.DECRYPT_MODE, iv, cipherText), StandardCharsets.UTF_8);
+        return run(Cipher.DECRYPT_MODE, iv, cipherText);
     }
 
     public static boolean isSealed(byte[] value) {

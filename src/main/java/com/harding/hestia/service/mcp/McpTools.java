@@ -6,6 +6,9 @@ import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.modelcontextprotocol.spec.McpSchema.Content;
+import io.modelcontextprotocol.spec.McpSchema.ImageContent;
+import io.modelcontextprotocol.spec.McpSchema.TextContent;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 import com.harding.hestia.service.agent.UnattendedWork;
@@ -15,8 +18,10 @@ import com.harding.hestia.service.chat.ReplySteps;
 import com.harding.hestia.service.mail.MailLimitReachedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -24,7 +29,7 @@ import java.util.UUID;
 
 /**
  * Makes the Hestia MCP tools. Each tool runs for the household of the agent token that called it,
- * returns its result as JSON, and gives a bad argument or a missing item back as a tool error.
+ * returns its result as JSON, or as an image for a {@link Picture}, and gives a bad argument or a missing item back as a tool error.
  */
 @Component
 public class McpTools {
@@ -36,6 +41,10 @@ public class McpTools {
 
     /** The agent token that called a tool, and its household. */
     public record Caller(UUID householdId, UUID tokenId) {
+    }
+
+    /** The result of a tool that shows the agent a picture. */
+    public record Picture(byte[] jpeg) {
     }
 
     private static final ToolAnnotations READ = new ToolAnnotations(null, true, false, true, false, null);
@@ -110,12 +119,19 @@ public class McpTools {
             });
             ToolArguments args = new ToolArguments(request.arguments(), objectMapper);
             Object result = runVisibly(handler, caller, request.name(), args);
-            return CallToolResult.builder().addTextContent(objectMapper.writeValueAsString(result)).build();
+            return CallToolResult.builder().addContent(contentOf(result)).build();
         } catch (IllegalArgumentException | NoSuchElementException | MailLimitReachedException | CalendarRefusedException e) {
             return CallToolResult.builder().addTextContent(e.getMessage()).isError(true).build();
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Could not write the result of " + request.name(), e);
         }
+    }
+
+    private Content contentOf(Object result) throws JsonProcessingException {
+        if (result instanceof Picture picture) {
+            return ImageContent.builder(Base64.getEncoder().encodeToString(picture.jpeg()), MediaType.IMAGE_JPEG_VALUE).build();
+        }
+        return TextContent.builder(objectMapper.writeValueAsString(result)).build();
     }
 
     /** A member who waits for a reply sees the tool call while it runs, and then what it did. */

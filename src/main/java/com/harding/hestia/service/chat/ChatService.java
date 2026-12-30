@@ -39,6 +39,7 @@ public class ChatService {
     private final HouseholdAgents agents;
     private final AgentProperties properties;
     private final PreferenceService preferences;
+    private final ChatPictures pictures;
 
     public ChatService(ChatConversationRepository conversationRepository,
                        ChatMessageRepository messageRepository,
@@ -48,11 +49,13 @@ public class ChatService {
                        AgentGuides guides,
                        HouseholdAgents agents,
                        AgentProperties properties,
-                       PreferenceService preferences) {
+                       PreferenceService preferences,
+                       ChatPictures pictures) {
         this.guides = guides;
         this.agents = agents;
         this.properties = properties;
         this.preferences = preferences;
+        this.pictures = pictures;
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.agentReplyWorker = agentReplyWorker;
@@ -96,14 +99,14 @@ public class ChatService {
     }
 
     /**
-     * Adds the member's message and a pending reply. The agent is asked only after the
+     * Adds the member's message, with its photos, and a pending reply. The agent is asked only after the
      * commit, so the reply worker always finds the pending reply.
      */
     @Transactional
-    public ChatConversation send(AppUser member, UUID conversationId, String text) {
+    public ChatConversation send(AppUser member, UUID conversationId, String text, List<Photo> photos) {
         ChatConversation conversation = conversationOf(member, conversationId);
         String agentText = conversation.isUnknownToAgent() ? guides.forChat(text, conversation.getArea()) : text;
-        return send(member, conversation, text, agentText,
+        return send(member, conversation, text, photos, agentText,
                 Duration.ofSeconds(properties.getMaxReplyWaitSeconds()));
     }
 
@@ -122,11 +125,11 @@ public class ChatService {
     public ChatConversation startTask(AppUser member, ChatTask task, String area, String shownText, String agentText,
                                       Duration maxWait) {
         ChatConversation conversation = conversationRepository.save(new ChatConversation(member, area, task));
-        return send(member, conversation, shownText, agentText, maxWait);
+        return send(member, conversation, shownText, List.of(), agentText, maxWait);
     }
 
-    private ChatConversation send(AppUser member, ChatConversation conversation, String shownText, String agentText,
-                                  Duration maxWait) {
+    private ChatConversation send(AppUser member, ChatConversation conversation, String shownText, List<Photo> photos,
+                                  String agentText, Duration maxWait) {
         agents.requireAgentFor(member);
         if (conversation.isAwaitingReply()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Hestia is still replying to your last message");
@@ -136,6 +139,7 @@ public class ChatService {
                 ? preferences.forTaskOf(member)
                 : preferences.changedSince(conversation.getUpdatedAt(), member);
         ChatMessage memberMessage = messageRepository.save(conversation.addMemberMessage(shownText));
+        String aboutPictures = pictures.attach(memberMessage, photos);
         ChatMessage pendingReply = messageRepository.save(conversation.addPendingAgentReply());
 
         AgentRequest request = new AgentRequest(
@@ -143,7 +147,8 @@ public class ChatService {
                 pendingReply.getId(),
                 conversation.a2aContextId(),
                 "hestia-msg-" + memberMessage.getId(),
-                likes + (conversation.isUnknownToAgent() ? withChatContext(member, conversation, agentText) : agentText),
+                likes + (conversation.isUnknownToAgent() ? withChatContext(member, conversation, agentText) : agentText)
+                        + aboutPictures,
                 maxWait);
         afterCommit(() -> agentReplyWorker.fetchReplyLater(request));
         return conversation;
