@@ -5,6 +5,7 @@ import com.harding.hestia.entity.area.HouseItem;
 import com.harding.hestia.entity.area.InsurancePolicy;
 import com.harding.hestia.entity.area.Todo;
 import com.harding.hestia.entity.area.Vehicle;
+import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.FamilyGroup;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.ListCrudRepository;
@@ -29,6 +30,12 @@ public interface TodoRepository extends ListCrudRepository<Todo, UUID> {
     @Query("select distinct t.bill.id from Todo t where t.household = ?1 and t.bill is not null "
             + "and t.kind = com.harding.hestia.entity.area.TodoKind.PAYMENT and t.closedOn is null")
     Set<UUID> findUnpaidBillIds(FamilyGroup household);
+
+    /** The members with an open todo that their phone was not told about yet. */
+    @Query("select distinct member from Todo t join t.memberToTell member where t.closedOn is null")
+    List<AppUser> findMembersToTell();
+
+    List<Todo> findAllByHouseholdAndMemberToTellAndClosedOnIsNull(FamilyGroup household, AppUser member);
 
     void deleteAllByVehicle(Vehicle vehicle);
 

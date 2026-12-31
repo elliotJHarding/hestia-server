@@ -102,14 +102,15 @@ class WebJobIntegrationTest extends AreaControllerTestBase {
     }
 
     @Test
-    void theNotificationHoldsNoWordsFromTheTodoOrTheSite() throws Exception {
+    void theNotificationNamesTheTodo() throws Exception {
         String phone = "phone-" + alex.getId();
         putAs(alex, "/push/devices", Map.of("token", phone));
         String job = ask();
         asRunner(HttpMethod.POST, "/runner/jobs/next", Map.of());
         asRunner(HttpMethod.PUT, "/runner/jobs/" + job + "/turn", TURN);
 
-        verify(pushSender).send(any(), argThat(message -> message.body().equals("Hestia needs you to go on with your todo")
+        verify(pushSender).send(any(), argThat(message -> message.body().equals("Hestia needs your help to finish this")
+                && message.title().equals("Book the boiler service")
                 && message.data().get("todoId").equals(todo)));
     }
 

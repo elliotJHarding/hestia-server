@@ -34,7 +34,7 @@ Leave the content of a member's work and private matters alone. A day that the m
 7. When a message leaves something open that a later look can settle, such as a refund to come or cover that is not confirmed, keep it with `hestia__save_follow_up`. When a message settles an open follow-up, close it: `hestia__list_follow_ups`.
 8. Search only when a message needs an older one to make sense.
 
-Hestia tells the member at once about a payment, a fine or a todo that is due in the next 3 days. A right `dueOn` is therefore important.
+The member's phone shows the title of a todo that is due in the next 3 days, and of each fine. A payment with a later `dueOn` waits until 3 days before it. So give the right `dueOn`, and a title that is clear alone: who to pay or answer, and what for. Never put a link, a phone number or a bank detail in a title.
 
 ## Limits
 

@@ -2,11 +2,13 @@ package com.harding.hestia.service.mail;
 
 import com.harding.hestia.dto.area.AreaDtos.AgentTodoInput;
 import com.harding.hestia.entity.agent.AgentTokenClass;
+import com.harding.hestia.entity.area.Todo;
 import com.harding.hestia.entity.area.TodoKind;
 import com.harding.hestia.entity.chat.ChatConversation;
 import com.harding.hestia.entity.mail.MailTriage;
 import com.harding.hestia.mcp.McpTestClient;
 import com.harding.hestia.repository.ChatConversationRepository;
+import com.harding.hestia.repository.TodoRepository;
 import com.harding.hestia.service.agent.A2aTask;
 import com.harding.hestia.service.agent.AgentTokenService;
 import com.harding.hestia.service.agent.AgentUnavailableException;
@@ -19,7 +21,9 @@ import org.springframework.test.context.TestPropertySource;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.TextStyle;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,11 +43,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = "hestia.mail-triage.interval-minutes=0")
 class MailTriageServiceIntegrationTest extends MailTriageTestBase {
 
-    private static final PushMessage ONE_URGENT = new PushMessage("Hestia",
-            "Hestia found something urgent in your email", Map.of("screen", "todos"));
-
     @Autowired
     private TodoService todos;
+    @Autowired
+    private TodoRepository todoRepository;
     @Autowired
     private ChatConversationRepository conversations;
     @Autowired
@@ -176,40 +179,75 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
     // --- notifications
 
     @Test
-    void anUrgentTodoNotifiesTheMemberOnceWithoutTheWordsOfTheEmail() throws Exception {
-        theAgentAdds(new AgentTodoInput("Pay the parking fine", null, TodoKind.FINE, null, null, null, null, null, null, mailId("m1"), null));
-        newMail("m1");
-        mailTriage.advanceAll();
-        awaitTriage(MailTriage.Status.DONE);
+    void aFineNotifiesTheMemberOnceWithItsTitleAndOpensTheTodo() throws Exception {
+        triageAdds(todo("Pay the parking fine", TodoKind.FINE, null));
 
         mailTriage.advanceAll();
         mailTriage.advanceAll();
 
-        verify(pushSender, times(1)).send(List.of(PHONE), ONE_URGENT);
+        verify(pushSender, times(1)).send(List.of(PHONE), new PushMessage("Pay the parking fine", "From your email",
+                Map.of("screen", "todos", "todoId", todoTitled("Pay the parking fine").getId().toString())));
     }
 
     @Test
-    void anUrgentTodoFoundAtNightNotifiesInTheMorning() throws Exception {
+    void aTodoFoundAtNightNotifiesInTheMorning() throws Exception {
         given(quietHours.isQuiet(any())).willReturn(true);
-        theAgentAdds(new AgentTodoInput("Reply to the school", null, TodoKind.OTHER, LocalDate.now().plusDays(3), null, null, null, null, null, mailId("m1"), null));
-        newMail("m1");
-        mailTriage.advanceAll();
-        awaitTriage(MailTriage.Status.DONE);
+        triageAdds(todo("Reply to the school", TodoKind.OTHER, LocalDate.now().plusDays(1)));
         mailTriage.advanceAll();
         verify(pushSender, never()).send(any(), any());
 
         given(quietHours.isQuiet(any())).willReturn(false);
         mailTriage.advanceAll();
 
-        verify(pushSender).send(List.of(PHONE), ONE_URGENT);
+        assertThat(pushes()).containsExactly("Reply to the school: Due tomorrow");
     }
 
     @Test
-    void aTodoThatCanWaitSendsNoNotification() throws Exception {
-        theAgentAdds(new AgentTodoInput("Send a meter reading", null, TodoKind.METER_READING, LocalDate.now().plusDays(4), null, null, null, null, null, mailId("m1"), null));
-        newMail("m1");
+    void aPaymentWaitsUntilItsDateIsNear() throws Exception {
+        triageAdds(todo("Pay the PayPal minimum", TodoKind.PAYMENT, LocalDate.now().plusDays(24)));
         mailTriage.advanceAll();
-        awaitTriage(MailTriage.Status.DONE);
+        verify(pushSender, never()).send(any(), any());
+
+        Todo payment = todoTitled("Pay the PayPal minimum");
+        payment.setDueOn(LocalDate.now().plusDays(3));
+        todoRepository.save(payment);
+        mailTriage.advanceAll();
+        mailTriage.advanceAll();
+
+        String weekday = LocalDate.now().plusDays(3).getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.UK);
+        assertThat(pushes()).containsExactly("Pay the PayPal minimum: Due " + weekday);
+    }
+
+    @Test
+    void aPaymentThatIsDoneBeforeItsDateNotifiesNobody() throws Exception {
+        triageAdds(todo("Pay the PayPal minimum", TodoKind.PAYMENT, LocalDate.now().plusDays(24)));
+        mailTriage.advanceAll();
+
+        Todo payment = todoTitled("Pay the PayPal minimum");
+        payment.setDueOn(LocalDate.now());
+        payment.close(Todo.Closed.DONE, "Alex", LocalDate.now());
+        todoRepository.save(payment);
+        mailTriage.advanceAll();
+
+        verify(pushSender, never()).send(any(), any());
+    }
+
+    @Test
+    void severalTodosShareOneNotificationWithoutLinks() throws Exception {
+        triageAdds(todo("Pay the fine at https://example.com/pay", TodoKind.FINE, LocalDate.now()),
+                todo("Reply to the school", TodoKind.OTHER, LocalDate.now().plusDays(1)));
+
+        mailTriage.advanceAll();
+
+        assertThat(pushes()).containsExactly("2 todos from your email: Pay the fine at · Reply to the school");
+    }
+
+    @Test
+    void onlyNearTodosFromTheMembersOwnEmailNotify() throws Exception {
+        LocalDate tomorrow = LocalDate.now().plusDays(1);
+        triageAdds(todo("Send a meter reading", TodoKind.METER_READING, LocalDate.now().plusDays(4)),
+                new AgentTodoInput("Call the plumber", null, TodoKind.OTHER, tomorrow, null, null, null, null, null, null, null),
+                new AgentTodoInput("Reply to Sam's club", null, TodoKind.OTHER, tomorrow, null, null, null, null, null, "0:m1", null));
 
         mailTriage.advanceAll();
 
@@ -284,11 +322,32 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
         mockMvc.perform(authenticatedGet("/mail/triages", sam)).andExpect(jsonPath("$", hasSize(0)));
     }
 
-    private void theAgentAdds(AgentTodoInput todo) {
+    /** A triage of one new message runs to its end, and the agent adds these todos in it. */
+    private void triageAdds(AgentTodoInput... added) throws Exception {
         given(agent.sendMessage(any(), any(), any(), any())).willAnswer(call -> {
-            todos.addFromAgent(household.getUuid(), todo);
+            List.of(added).forEach(todo -> todos.addFromAgent(household.getUuid(), todo));
             return completed("Added a todo.");
         });
+        newMail("m1");
+        mailTriage.advanceAll();
+        awaitTriage(MailTriage.Status.DONE);
+    }
+
+    private AgentTodoInput todo(String title, TodoKind kind, LocalDate dueOn) {
+        return new AgentTodoInput(title, null, kind, dueOn, null, null, null, null, null, mailId("m1"), null);
+    }
+
+    private Todo todoTitled(String title) {
+        return todoRepository.findAllByHousehold(household).stream()
+                .filter(todo -> todo.getTitle().equals(title)).findFirst().orElseThrow();
+    }
+
+    /** Each notification as "title: body". */
+    private List<String> pushes() {
+        return mockingDetails(pushSender).getInvocations().stream()
+                .map(call -> call.<PushMessage>getArgument(1))
+                .map(push -> push.title() + ": " + push.body())
+                .toList();
     }
 
     private void memberWaitsForAReply() {

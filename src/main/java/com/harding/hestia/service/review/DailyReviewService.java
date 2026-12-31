@@ -11,7 +11,7 @@ import com.harding.hestia.repository.DailyReviewRepository;
 import com.harding.hestia.service.agent.HouseholdAgents;
 import com.harding.hestia.service.agent.UnattendedRuns;
 import com.harding.hestia.service.agent.UnattendedWork;
-import com.harding.hestia.service.mail.UrgentMailTodos;
+import com.harding.hestia.service.mail.MailTodosToTell;
 import com.harding.hestia.service.mcp.AgentGuides;
 import com.harding.hestia.service.push.PushNotifications;
 import com.harding.hestia.service.push.QuietHours;
@@ -60,7 +60,7 @@ public class DailyReviewService {
     private final UnattendedWork unattendedWork;
     private final AgentGuides guides;
     private final PreferenceService preferences;
-    private final UrgentMailTodos urgentMailTodos;
+    private final MailTodosToTell mailTodosToTell;
     private final PushNotifications notifications;
     private final QuietHours quietHours;
     private final TransactionTemplate transaction;
@@ -70,7 +70,7 @@ public class DailyReviewService {
                               AppUserRepository members,
                               AgendaService agendas, UnattendedRuns runs, UnattendedWork unattendedWork, AgentGuides guides,
                               PreferenceService preferences,
-                              UrgentMailTodos urgentMailTodos, PushNotifications notifications, QuietHours quietHours,
+                              MailTodosToTell mailTodosToTell, PushNotifications notifications, QuietHours quietHours,
                               TransactionTemplate transaction,
                               @Value("${hestia.daily-review.enabled:false}") boolean enabled) {
         this.reviews = reviews;
@@ -82,7 +82,7 @@ public class DailyReviewService {
         this.unattendedWork = unattendedWork;
         this.guides = guides;
         this.preferences = preferences;
-        this.urgentMailTodos = urgentMailTodos;
+        this.mailTodosToTell = mailTodosToTell;
         this.notifications = notifications;
         this.quietHours = quietHours;
         this.transaction = transaction;
@@ -172,14 +172,14 @@ public class DailyReviewService {
                 + guides.forTask(TASK.formatted(run.getAgenda()), "daily-review"));
     }
 
-    /** One notification for each member who has lines. It takes the night's urgent todos with it. */
+    /** One notification for each member who has lines. It takes the night's todos from their email with it. */
     private void notifyMembers(LocalDate today) {
         for (DailyReview review : reviews.findAllByNotificationDueTrue()) {
             if (review.getStatus() == Status.DONE && review.getDay().equals(today)) {
                 for (AppUser member : members.findAllByFamilyGroup(review.getHousehold())) {
                     int lines = review.briefFor(member).size();
                     if (lines > 0) {
-                        notifications.brief(member, lines, urgentMailTodos.take(member));
+                        notifications.brief(member, lines, mailTodosToTell.take(member));
                     }
                 }
             }

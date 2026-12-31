@@ -1,26 +1,37 @@
 package com.harding.hestia.service.push;
 
+import com.harding.hestia.entity.area.Todo;
 import com.harding.hestia.entity.push.PushDevice;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.repository.PushDeviceRepository;
+import com.harding.hestia.service.area.SafeText;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Tells a member's phones when something needs them, for example a finished chat reply.
- * Only the answer to a member's own chat can hold words from an email. A notification that nobody asked for never does.
+ * It names the todo that it is about, also when the agent wrote that title from an email (user, 2026-12-31). It never
+ * holds a link or other words from an email or a website, except in the answer to a member's own chat.
  */
 @Service
 public class PushNotifications {
 
     private static final Logger log = LoggerFactory.getLogger(PushNotifications.class);
+
+    private static final DateTimeFormatter WEEKDAY = DateTimeFormatter.ofPattern("EEEE", Locale.UK);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM", Locale.UK);
 
     private final PushDeviceRepository devices;
     private final PushSender sender;
@@ -44,38 +55,72 @@ public class PushNotifications {
         sendSafely(member, new PushMessage(title, body, Map.of("conversationId", chatId.toString(), "tag", tag), tag));
     }
 
-    /** The words of an email can reach a todo, so the notification gives only the number. */
-    public void urgentTodos(AppUser member, int count) {
-        String body = count == 1 ? "Hestia found something urgent in your email" : "Hestia found %d urgent things in your email".formatted(count);
-        sendSafely(member, new PushMessage("Hestia", body, Map.of("screen", "todos")));
+    /** What the agent found in the member's email. One todo opens on a tap, more than one open the list. */
+    public void todosFromMail(AppUser member, List<Todo> todos) {
+        if (todos.size() == 1) {
+            Todo todo = todos.getFirst();
+            sendSafely(member, aboutTodo(todo, whenDue(todo.getDueOn(), LocalDate.now())));
+        } else if (!todos.isEmpty()) {
+            sendSafely(member, new PushMessage(todos.size() + " todos from your email", titlesOf(todos), Map.of("screen", "todos")));
+        }
     }
 
-    /** The words of an email can reach the brief, so the notification gives only numbers. */
-    public void brief(AppUser member, int lines, int urgent) {
+    /** The morning's brief, with the todos from the member's email that cannot wait. */
+    public void brief(AppUser member, int lines, List<Todo> fromMail) {
         String body = "Hestia has %s for you today".formatted(lines == 1 ? "1 thing" : lines + " things")
-                + (urgent == 0 ? "" : ", and %d urgent from your email".formatted(urgent));
+                + (fromMail.isEmpty() ? "" : ". From your email: " + titlesOf(fromMail));
         sendSafely(member, new PushMessage("Hestia", body, Map.of("screen", "home")));
     }
 
-    /** Not the todo's title: the words of an email can reach it. */
-    public void todoAssigned(AppUser assignee, String by, UUID todoId) {
-        sendSafely(assignee, new PushMessage("Hestia", by + " gave you a todo",
-                Map.of("screen", "todos", "todoId", todoId.toString())));
+    public void todoAssigned(AppUser assignee, String by, Todo todo) {
+        sendSafely(assignee, aboutTodo(todo, by + " gave you this todo"));
     }
 
     /** The member asked for the job, so this also comes in the night. */
-    public void webJobNeedsMember(AppUser member, UUID todoId) {
-        webJob(member, todoId, "Hestia needs you to go on with your todo");
+    public void webJobNeedsMember(AppUser member, Todo todo) {
+        webJob(member, todo, "Hestia needs your help to finish this");
     }
 
-    public void webJobEnded(AppUser member, UUID todoId, boolean done) {
-        webJob(member, todoId, done ? "Hestia finished the work on your todo" : "Hestia could not finish your todo");
+    public void webJobEnded(AppUser member, Todo todo, boolean done) {
+        webJob(member, todo, done ? "Hestia has finished this" : "Hestia couldn't finish this");
     }
 
-    /** Not the todo's title or the runner's words: the words of an email or a website can reach them. */
-    private void webJob(AppUser member, UUID todoId, String body) {
-        String tag = "web-job-" + todoId;
-        sendSafely(member, new PushMessage("Hestia", body, Map.of("screen", "todos", "todoId", todoId.toString(), "tag", tag), tag));
+    /** Not the runner's words: a website can choose them. */
+    private void webJob(AppUser member, Todo todo, String body) {
+        String tag = "web-job-" + todo.getId();
+        sendSafely(member, new PushMessage(titleOf(todo), body,
+                Map.of("screen", "todos", "todoId", todo.getId().toString(), "tag", tag), tag));
+    }
+
+    private static PushMessage aboutTodo(Todo todo, String body) {
+        return new PushMessage(titleOf(todo), body, Map.of("screen", "todos", "todoId", todo.getId().toString()));
+    }
+
+    private static String titlesOf(List<Todo> todos) {
+        return todos.stream().map(PushNotifications::titleOf).collect(Collectors.joining(" · "));
+    }
+
+    /** An email can put a link in a title, and a phone can make it work on a tap. */
+    private static String titleOf(Todo todo) {
+        String title = SafeText.withoutLinks(todo.getTitle());
+        return title.isEmpty() ? "A todo" : title;
+    }
+
+    private static String whenDue(LocalDate dueOn, LocalDate today) {
+        if (dueOn == null) {
+            return "From your email";
+        }
+        long days = ChronoUnit.DAYS.between(today, dueOn);
+        if (days < 0) {
+            return "Was due " + DAY.format(dueOn);
+        }
+        if (days == 0) {
+            return "Due today";
+        }
+        if (days == 1) {
+            return "Due tomorrow";
+        }
+        return "Due " + (days < 7 ? WEEKDAY : DAY).format(dueOn);
     }
 
     public void mailAccessLost(AppUser member) {

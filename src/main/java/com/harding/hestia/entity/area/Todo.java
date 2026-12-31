@@ -77,6 +77,10 @@ public class Todo {
     private Closed closedBecause;
     private String closedBy;
 
+    /** The member whose email made the todo, until their phone was told of it. Null when nobody waits to hear. */
+    @ManyToOne
+    private AppUser memberToTell;
+
     @Embedded
     private LastChange lastChange;
 
@@ -134,6 +138,8 @@ public class Todo {
     public void setSourceKey(String sourceKey) { this.sourceKey = sourceKey; }
     public String getBasis() { return basis; }
     public void setBasis(String basis) { this.basis = basis; }
+    public AppUser getMemberToTell() { return memberToTell; }
+    public void setMemberToTell(AppUser memberToTell) { this.memberToTell = memberToTell; }
     public LocalDate getCreatedOn() { return createdOn; }
     public LocalDate getClosedOn() { return closedOn; }
     public Closed getClosedBecause() { return closedBecause; }

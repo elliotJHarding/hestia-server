@@ -66,7 +66,7 @@ public class MailTriageService {
     private final IncomingMailRepository incomingMail;
     private final MailTriageRepository triages;
     private final HouseholdMailService householdMail;
-    private final UrgentMailTodos urgentTodos;
+    private final MailTodosToTell todosToTell;
     private final DailyReviewService dailyReviews;
     private final UnattendedRuns runs;
     private final UnattendedWork unattendedWork;
@@ -80,7 +80,7 @@ public class MailTriageService {
     private final Duration interval;
 
     public MailTriageService(MailWatchRepository watches, IncomingMailRepository incomingMail,
-                             MailTriageRepository triages, HouseholdMailService householdMail, UrgentMailTodos urgentTodos,
+                             MailTriageRepository triages, HouseholdMailService householdMail, MailTodosToTell todosToTell,
                              DailyReviewService dailyReviews, UnattendedRuns runs, UnattendedWork unattendedWork,
                              HouseholdAgents agents, AgentGuides guides, PreferenceService preferences, PushNotifications notifications, QuietHours quietHours,
                              TransactionTemplate transaction, ObjectMapper objectMapper,
@@ -89,7 +89,7 @@ public class MailTriageService {
         this.incomingMail = incomingMail;
         this.triages = triages;
         this.householdMail = householdMail;
-        this.urgentTodos = urgentTodos;
+        this.todosToTell = todosToTell;
         this.dailyReviews = dailyReviews;
         this.runs = runs;
         this.unattendedWork = unattendedWork;
@@ -182,16 +182,9 @@ public class MailTriageService {
      * them with it.
      */
     private void notifyMembers(Instant now) {
-        triages.findAllByNotificationDueTrue().stream()
-                .collect(Collectors.toMap(triage -> triage.getMember().getId(), MailTriage::getMember, (first, second) -> first))
-                .values().stream()
+        todosToTell.members().stream()
                 .filter(member -> !dailyReviews.isBriefComing(member.getFamilyGroup(), now))
-                .forEach(member -> {
-                    int urgent = urgentTodos.take(member);
-                    if (urgent > 0) {
-                        notifications.urgentTodos(member, urgent);
-                    }
-                });
+                .forEach(member -> notifications.todosFromMail(member, todosToTell.take(member)));
         watches.findAllByEnabledTrueAndAccessLostAtNotNullAndAccessLostToldAtNull().forEach(watch -> {
             notifications.mailAccessLost(watch.getMember());
             watch.toldAccessLost(now);

@@ -182,7 +182,7 @@ class TodoControllerIntegrationTest extends AreaControllerTestBase {
     }
 
     @Test
-    void aMemberGivesATodoToAnotherWhoHearsOfItWithoutItsWords() throws Exception {
+    void aMemberGivesATodoToAnotherWhoHearsWhichOne() throws Exception {
         hasPhone(sam, "sams-phone");
         String todo = created(alex, "/todos", Map.of("title", "Book an eye test"));
 
@@ -191,7 +191,7 @@ class TodoControllerIntegrationTest extends AreaControllerTestBase {
 
         getAs(sam, "/todos").andExpect(jsonPath("$[0].assignee.id").value(sam.getId()));
         verify(pushSender).send(List.of("sams-phone"),
-                new PushMessage("Hestia", "Alex gave you a todo", Map.of("screen", "todos", "todoId", todo)));
+                new PushMessage("Book an eye test", "Alex gave you this todo", Map.of("screen", "todos", "todoId", todo)));
 
         putAs(sam, "/todos/" + todo + "/assignee", new HashMap<>()).andExpect(jsonPath("$.assignee").doesNotExist());
     }

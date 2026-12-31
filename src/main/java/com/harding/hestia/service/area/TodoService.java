@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -68,8 +69,10 @@ public class TodoService {
     /** A closed todo shows in the list for this many days, so a member can open it again. */
     static final int CLOSED_SHOWN_DAYS = 30;
 
-    private static final int URGENT_DAYS = 3;
-    private static final Set<TodoKind> URGENT_KINDS = EnumSet.of(TodoKind.PAYMENT, TodoKind.FINE);
+    private static final int NEAR_DAYS = 3;
+    private static final String SOURCE_EMAIL = "email:";
+    /** The kinds that a phone hears of whatever their date. */
+    private static final Set<TodoKind> TOLD_KINDS = EnumSet.of(TodoKind.PAYMENT, TodoKind.FINE);
 
     /** A todo title is one short line. */
     static final int TITLE_LENGTH = 60;
@@ -158,7 +161,7 @@ public class TodoService {
                 && (todo.getAssignee() == null || !todo.getAssignee().getId().equals(assignee.getId()));
         todo.setAssignee(assignee);
         if (changed && todo.isOpen() && !assignee.getId().equals(byId)) {
-            notifications.todoAssigned(assignee, byName, todo.getId());
+            notifications.todoAssigned(assignee, byName, todo);
         }
     }
 
@@ -246,20 +249,42 @@ public class TodoService {
     }
 
     /**
-     * How many open todos the agent added since the time that cannot wait: a payment, a fine, or a deadline in the
-     * next days.
+     * Keeps the todos that the agent made from the member's email since the time, so that their phone hears of them:
+     * a payment, a fine, or a deadline in the next days. The rest only shows in the app.
      */
-    @Transactional(readOnly = true)
-    public int urgentFromAgentSince(FamilyGroup household, Instant since) {
-        LocalDate soon = LocalDate.now().plusDays(URGENT_DAYS);
-        return (int) todoRepository.findAllByHousehold(household).stream()
+    @Transactional
+    public void keepToTell(AppUser member, Instant since) {
+        String fromTheirMail = SOURCE_EMAIL + member.getId() + ":";
+        LocalDate firstDay = since.atZone(ZoneId.systemDefault()).toLocalDate();
+        LocalDate today = LocalDate.now();
+        todoRepository.findAllByHousehold(member.getFamilyGroup()).stream()
                 .filter(todo -> todo.isOpen() && todo.getOrigin() == TodoOrigin.AGENT)
-                // The agent adds a todo and never changes it, so its own last change is the day it was added.
-                .filter(todo -> todo.getLastChange().getBy() == LastChange.Author.AGENT
+                .filter(todo -> todo.getSourceKey() != null && todo.getSourceKey().startsWith(fromTheirMail))
+                // A chat can change an older todo, so the day it was made counts too.
+                .filter(todo -> !todo.getCreatedOn().isBefore(firstDay)
+                        && todo.getLastChange().getBy() == LastChange.Author.AGENT
                         && !todo.getLastChange().getAt().isBefore(since))
-                .filter(todo -> URGENT_KINDS.contains(todo.getKind())
-                        || todo.getDueOn() != null && !todo.getDueOn().isAfter(soon))
-                .count();
+                .filter(todo -> TOLD_KINDS.contains(todo.getKind()) || isNear(todo, today))
+                .forEach(todo -> todo.setMemberToTell(member));
+    }
+
+    /** The kept todos that the member must hear of now. The caller tells them, so the next call gives only others. */
+    @Transactional
+    public List<Todo> takeToTell(AppUser member) {
+        LocalDate today = LocalDate.now();
+        List<Todo> due = todoRepository.findAllByHouseholdAndMemberToTellAndClosedOnIsNull(member.getFamilyGroup(), member)
+                .stream().filter(todo -> cannotWait(todo, today)).sorted(BY_DUE).toList();
+        due.forEach(todo -> todo.setMemberToTell(null));
+        return due;
+    }
+
+    /** A payment with a later date waits until that date is near. */
+    private static boolean cannotWait(Todo todo, LocalDate today) {
+        return todo.getKind() == TodoKind.FINE || todo.getDueOn() == null || isNear(todo, today);
+    }
+
+    private static boolean isNear(Todo todo, LocalDate today) {
+        return todo.getDueOn() != null && !todo.getDueOn().isAfter(today.plusDays(NEAR_DAYS));
     }
 
     /** A member did it. A member can close any todo. */
@@ -495,7 +520,7 @@ public class TodoService {
      * apart: a school letter can hold several. The title cannot, because the agent words it differently each time.
      */
     private static String sourceKeyOf(String emailId, TodoInput what) {
-        String key = "email:%s:%s".formatted(emailId, kindOf(what));
+        String key = SOURCE_EMAIL + "%s:%s".formatted(emailId, kindOf(what));
         return kindOf(what) == TodoKind.OTHER && what.dueOn() != null ? key + ":" + what.dueOn() : key;
     }
 

@@ -140,7 +140,7 @@ public class WebJobService {
         String signed = signed(turn);
         if (job.getStatus() == Status.WORKING) {
             job.needMember(signed);
-            notifications.webJobNeedsMember(job.getAskedBy(), job.getTodo().getId());
+            notifications.webJobNeedsMember(job.getAskedBy(), job.getTodo());
         }
         return new RunnerJobStatus(job.getStatus());
     }
@@ -188,7 +188,7 @@ public class WebJobService {
         // A member can stop the job while the runner writes its result.
         if (job.getStatus().isActive()) {
             job.end(result.done() ? Status.DONE : Status.FAILED, optionalLong("text", result.text()), Instant.now());
-            notifications.webJobEnded(job.getAskedBy(), job.getTodo().getId(), result.done());
+            notifications.webJobEnded(job.getAskedBy(), job.getTodo(), result.done());
         }
     }
 

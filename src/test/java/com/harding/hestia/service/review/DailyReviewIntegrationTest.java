@@ -216,17 +216,18 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
     }
 
     @Test
-    void theBriefTakesTheUrgentTodosOfTheNightWithIt() {
+    void theBriefNamesTheNightsTodosFromTheMembersEmail() {
         MailTriage night = new MailTriage(alex, 1, Instant.now().minusSeconds(60));
         night.done("Added a todo.", Instant.now());
         triages.save(night);
-        aTodo("Pay the parking fine", TODAY.plusDays(1));
+        todos.addFromAgent(household.getUuid(), new AgentTodoInput("Pay the parking fine", null, TodoKind.FINE, TODAY.plusDays(1),
+                null, null, null, null, null, alex.getId() + ":m1", null));
         duringTheReview(() -> tools.call("save_brief", Map.of("lines", List.of(Map.of("text", "The parking fine is due tomorrow.")))));
         assertThat(dailyReviews.isBriefComing(household, MORNING)).isTrue();
 
         morningPasses();
 
-        verify(pushSender).send(List.of("alex-phone"), brief("Hestia has 1 thing for you today, and 1 urgent from your email"));
+        verify(pushSender).send(List.of("alex-phone"), brief("Hestia has 1 thing for you today. From your email: Pay the parking fine"));
         assertThat(triages.findAllByMemberAndNotificationDueTrue(alex)).isEmpty();
         assertThat(dailyReviews.isBriefComing(household, MORNING)).isFalse();
     }
