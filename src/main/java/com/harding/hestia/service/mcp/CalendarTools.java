@@ -49,7 +49,8 @@ public class CalendarTools implements McpToolSet {
                         String purpose, CalendarNote.Use use, boolean saidByMember) {
         static CalendarView of(HouseholdCalendarEntry calendar) {
             return new CalendarView(calendar.id(), calendar.name(), calendar.description(), calendar.owners(), calendar.isEditable(),
-                    calendar.note().map(CalendarNote::getPurpose).orElse(null), calendar.note().map(CalendarNote::getUse).orElse(null),
+                    calendar.note().filter(CalendarNote::hasPurpose).map(CalendarNote::getPurpose).orElse(null),
+                    calendar.note().map(CalendarNote::getUse).orElse(null),
                     calendar.note().map(CalendarNote::isSaidByMember).orElse(false));
         }
     }

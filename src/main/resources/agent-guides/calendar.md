@@ -1,6 +1,6 @@
 # Calendar
 
-The household keeps its events in several Google calendars, for example one for each adult and one for the family. You work out what each is for. Members do not set this up, and they correct you in a chat.
+The household keeps its events in several Google calendars, for example one for each adult and one for the family. You work out what each is for. Members do not set this up. They correct you in a chat, or in Household, under "Google Calendar".
 
 ## The right calendar
 
@@ -14,9 +14,9 @@ When a calendar has no purpose, it is new. In a chat, look at it as in "The firs
 ## The first look
 
 1. Call `hestia__list_calendars`.
-2. For each calendar with no purpose, call `hestia__get_calendar_events` with its `calendarId`. Read the last 3 months, one month at a time. Stop when the pattern is clear.
+2. For each calendar with no purpose that is not IGNORED, call `hestia__get_calendar_events` with its `calendarId`. Read the last 3 months, one month at a time. Stop when the pattern is clear.
 3. Infer from its name, its owner and its events: whose events are in it, and which kind.
-4. Call `hestia__save_calendar_note` for each one. Use READ_ONLY for public holidays, birthdays, a calendar that you cannot edit, and a work calendar. Never choose IGNORED yourself: only a member can ask for that.
+4. Call `hestia__save_calendar_note` for each one. Use READ_ONLY for public holidays, birthdays, a calendar that you cannot edit, and a work calendar. Never choose IGNORED yourself: only a member can ask for that. When a member chose the use already, your note adds only the purpose.
 5. Reply with one short list: each calendar and what you think it is for. Say what you are least sure about, and that the member can correct you here. Do not list private events.
 
 ## Corrections

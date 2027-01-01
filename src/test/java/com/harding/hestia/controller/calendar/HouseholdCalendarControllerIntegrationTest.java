@@ -61,7 +61,7 @@ class HouseholdCalendarControllerIntegrationTest extends BaseControllerTest {
         stored.setId(alex.getEmail());
         grants.save(stored);
         given(gateway.addressOf(any())).willReturn(alex.getEmail());
-        given(gateway.calendarsOf(any())).willReturn(List.of(new CalendarInfo("family", "Family", null, true, true, new CalendarGateway.Look(null, true))));
+        given(gateway.calendarsOf(any())).willReturn(List.of(calendar("family", null)));
     }
 
     @Test
@@ -95,6 +95,32 @@ class HouseholdCalendarControllerIntegrationTest extends BaseControllerTest {
         connect(CALENDAR_EVENTS, "refresh-token").andExpect(status().isBadRequest());
 
         assertThat(connections.findByMember(alex)).isEmpty();
+    }
+
+    @Test
+    void aMemberSeesEachOfTheirCalendarsInItsGoogleColourAlsoOneThatNobodyExplained() throws Exception {
+        given(gateway.calendarsOf(any())).willReturn(List.of(calendar("family", "#d81b60"), calendar("new", "#039be5")));
+        mockMvc.perform(authenticatedPut("/calendar/management/calendars", alex)
+                .content(toJson(Map.of("id", "family", "purpose", "School and trips", "use", "EVENTS")))).andExpect(status().isNoContent());
+
+        mockMvc.perform(authenticatedGet("/calendar/management", alex))
+                .andExpect(jsonPath("$.calendars[0].colour").value("#d81b60"))
+                .andExpect(jsonPath("$.calendars[0].purpose").value("School and trips"))
+                .andExpect(jsonPath("$.calendars[0].use").value("EVENTS"))
+                .andExpect(jsonPath("$.calendars[1].colour").value("#039be5"))
+                .andExpect(jsonPath("$.calendars[1].purpose").isEmpty())
+                .andExpect(jsonPath("$.calendars[1].use").isEmpty());
+    }
+
+    @Test
+    void theCalendarsOfAnotherMemberStayTheirs() throws Exception {
+        AppUser sam = createTestUserWithFamily(uniqueEmail("sam"), "Sam", alex.getFamilyGroup());
+
+        mockMvc.perform(authenticatedGet("/calendar/management", sam)).andExpect(jsonPath("$.calendars").isEmpty());
+    }
+
+    private static CalendarInfo calendar(String id, String colour) {
+        return new CalendarInfo(id, id, null, true, true, new CalendarGateway.Look(colour, true));
     }
 
     private ResultActions connect(String scope, String refreshToken) throws Exception {

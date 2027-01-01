@@ -94,6 +94,11 @@ public class HouseholdCalendars {
             return note == null ? accesses.stream().anyMatch(Access::chosen) : !isIgnored();
         }
 
+        /** What Hestia does with it now, or empty while nobody decided. */
+        public Optional<CalendarNote.Use> use() {
+            return note().map(CalendarNote::getUse).or(() -> isRead() ? Optional.of(CalendarNote.Use.READ_ONLY) : Optional.empty());
+        }
+
         public List<String> owners() {
             return accesses.stream().filter(access -> access.info().owned()).map(access -> nameOf(access.member())).toList();
         }
@@ -105,7 +110,7 @@ public class HouseholdCalendars {
         }
 
         /** How the member sees it, or empty when they cannot. */
-        Optional<Look> lookFor(AppUser member) {
+        public Optional<Look> lookFor(AppUser member) {
             return accesses.stream().filter(access -> access.member().getId().equals(member.getId())).findFirst()
                     .map(access -> access.info().look());
         }
@@ -132,6 +137,11 @@ public class HouseholdCalendars {
         public HouseholdCalendarEntry get(String calendarId) {
             return calendars.stream().filter(calendar -> calendar.id().equals(calendarId)).findFirst()
                     .orElseThrow(() -> new NoSuchElementException("No calendar has the id '%s'. Use an id from list_calendars.".formatted(calendarId)));
+        }
+
+        /** The calendars that the member sees in their own calendar app. */
+        public Found seenBy(AppUser member) {
+            return new Found(calendars.stream().filter(calendar -> calendar.lookFor(member).isPresent()).toList(), membersNotIncluded);
         }
 
         /** A calendar that Hestia may add events to, and change events in. */
@@ -194,7 +204,10 @@ public class HouseholdCalendars {
         }
     }
 
-    /** What a calendar is for. What the agent infers never replaces what a member said. */
+    /**
+     * What a calendar is for. What the agent infers never replaces what a member said. It only adds the purpose when
+     * the member left that out.
+     */
     @Transactional
     public CalendarNote saveNote(UUID householdId, HouseholdCalendarEntry calendar, String purpose, CalendarNote.Use use,
                                  boolean saidByMember) {
@@ -207,6 +220,10 @@ public class HouseholdCalendars {
         CalendarNote note = notes.findByHousehold_UuidAndCalendarId(householdId, calendar.id())
                 .orElseGet(() -> new CalendarNote(households.get(householdId), calendar.id()));
         if (note.isSaidByMember() && !saidByMember) {
+            if (!note.hasPurpose()) {
+                note.write(purpose, note.getUse(), true, Instant.now());
+                return notes.save(note);
+            }
             throw new IllegalArgumentException("A member said what %s is for: \"%s\". Their word wins.".formatted(calendar.name(), note.getPurpose()));
         }
         if (use == CalendarNote.Use.IGNORED) {
