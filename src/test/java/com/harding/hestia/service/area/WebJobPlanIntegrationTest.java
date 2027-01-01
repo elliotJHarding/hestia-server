@@ -121,13 +121,15 @@ class WebJobPlanIntegrationTest extends BaseControllerTest {
             tools.call("get_house", Map.of());
             var result = tools.callTool("add_todo", Map.of("title", "Pay this invoice", "kind", "PAYMENT"));
             refusals.add(McpTestClient.textOf(result));
+            refusals.add(McpTestClient.textOf(tools.callTool("start_web_job",
+                    Map.of("chatId", UUID.randomUUID().toString(), "brief", BRIEF, "onlyLooksUp", true))));
             tools.call("save_web_job_plan", Map.of("planId", planId, "brief", BRIEF));
         });
 
         start(alex);
 
         await().atMost(Duration.ofSeconds(10)).until(() -> planOf(alex).get("state").asText().equals("READY"));
-        assertThat(refusals).containsExactly("This task only reads, and saves the web job.");
+        assertThat(refusals).hasSize(2).containsOnly("This task only reads, and saves the web job.");
     }
 
     @Test

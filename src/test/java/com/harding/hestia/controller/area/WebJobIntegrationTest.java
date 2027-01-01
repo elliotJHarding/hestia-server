@@ -47,7 +47,7 @@ class WebJobIntegrationTest extends AreaControllerTestBase {
     void theRunnerGetsOnlyTheBriefAndTheTodoShowsItsResult() throws Exception {
         String job = ask();
         JsonNode taken = json(asRunner(HttpMethod.POST, "/runner/jobs/next", Map.of()).andExpect(status().isOk()));
-        assertThat(taken.properties()).extracting(Map.Entry::getKey).containsExactlyInAnyOrder("id", "brief");
+        assertThat(taken.properties()).extracting(Map.Entry::getKey).containsExactlyInAnyOrder("id", "brief", "lookUp");
         assertThat(taken.get("brief").asText()).isEqualTo(BRIEF);
 
         asRunner(HttpMethod.POST, "/runner/jobs/" + job + "/result", Map.of("done", true, "text", "Booked for 12 January."))

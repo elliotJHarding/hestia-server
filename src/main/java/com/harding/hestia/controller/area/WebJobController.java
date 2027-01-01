@@ -12,7 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
 
-/** A member gives a todo to the household's runner, follows it, and takes over its page when it needs them. */
+/** A member gives a todo to the household's runner or agrees to a job in a chat, follows it, and takes over its page when it needs them. */
 @RestController
 public class WebJobController {
 
@@ -49,6 +49,13 @@ public class WebJobController {
     WebJobPlanView plan(@AuthenticationPrincipal AppUser member, @PathVariable UUID todoId) {
         MemberHousehold.of(member);
         return plans.get(member, todoId);
+    }
+
+    /** The member agrees to the job that Hestia offered in their chat. */
+    @PostMapping("/web-jobs/{id}/approve")
+    WebJobView approve(@AuthenticationPrincipal AppUser member, @PathVariable UUID id) {
+        MemberHousehold.of(member);
+        return jobs.approve(member, id);
     }
 
     @PostMapping("/web-jobs/{id}/stop")

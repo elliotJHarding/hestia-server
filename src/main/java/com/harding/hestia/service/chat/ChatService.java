@@ -13,12 +13,11 @@ import com.harding.hestia.repository.TodoRepository;
 import com.harding.hestia.service.chat.AgentReplyWorker.AgentRequest;
 import com.harding.hestia.service.agent.HouseholdAgents;
 import com.harding.hestia.service.area.PreferenceService;
+import com.harding.hestia.service.area.WebJobService;
 import com.harding.hestia.service.mcp.AgentGuides;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
@@ -40,6 +39,8 @@ public class ChatService {
     private final AgentProperties properties;
     private final PreferenceService preferences;
     private final ChatPictures pictures;
+    private final WebJobService webJobs;
+    private final WebAnswers webAnswers;
 
     public ChatService(ChatConversationRepository conversationRepository,
                        ChatMessageRepository messageRepository,
@@ -50,12 +51,16 @@ public class ChatService {
                        HouseholdAgents agents,
                        AgentProperties properties,
                        PreferenceService preferences,
-                       ChatPictures pictures) {
+                       ChatPictures pictures,
+                       WebJobService webJobs,
+                       WebAnswers webAnswers) {
         this.guides = guides;
         this.agents = agents;
         this.properties = properties;
         this.preferences = preferences;
         this.pictures = pictures;
+        this.webJobs = webJobs;
+        this.webAnswers = webAnswers;
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.agentReplyWorker = agentReplyWorker;
@@ -147,10 +152,11 @@ public class ChatService {
                 pendingReply.getId(),
                 conversation.a2aContextId(),
                 "hestia-msg-" + memberMessage.getId(),
-                likes + (conversation.isUnknownToAgent() ? withChatContext(member, conversation, agentText) : agentText)
-                        + aboutPictures,
+                likes + webAnswers.newToAgent(conversation)
+                        + (conversation.isUnknownToAgent() ? withChatContext(member, conversation, agentText) : agentText)
+                        + aboutPictures + chatIdForJobs(conversation),
                 maxWait);
-        afterCommit(() -> agentReplyWorker.fetchReplyLater(request));
+        AfterCommit.run(() -> agentReplyWorker.fetchReplyLater(request));
         return conversation;
     }
 
@@ -166,6 +172,15 @@ public class ChatService {
                 .formatted(member.getPublicDetails().getName(), about, text);
     }
 
+    /**
+     * The key with which the agent starts a web job for this chat. No other session gets it, so the server knows who
+     * asks. The agent gets none for a task of the server, because there no member asks for anything.
+     */
+    private String chatIdForJobs(ChatConversation conversation) {
+        boolean canStartJobs = !conversation.isDoingServersTask() && webJobs.hasRunner(conversation.getOwner().getFamilyGroup().getUuid());
+        return canStartJobs ? "%n%n[chatId: %s]".formatted(conversation.getId()) : "";
+    }
+
     private String areaContext(AppUser member, String area) {
         if (area == null) {
             return "none";
@@ -176,14 +191,5 @@ public class ChatService {
         return customAreaRepository.findByHouseholdAndKey(member.getFamilyGroup(), area)
                 .map(custom -> "%s, which you made: %s. Its purpose: %s".formatted(area, custom.getName(), custom.getPurpose().replaceAll("\\.+$", "")))
                 .orElse(area);
-    }
-
-    private static void afterCommit(Runnable action) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                action.run();
-            }
-        });
     }
 }

@@ -129,6 +129,12 @@ public class AppUser implements UserDetails {
         return publicDetails.getGivenName() == null ? publicDetails.getName() : publicDetails.getGivenName();
     }
 
+    /** True for the given name and for the full name, in any case. */
+    public boolean isCalled(String name) {
+        String fullName = publicDetails == null ? null : publicDetails.getName();
+        return name.strip().equalsIgnoreCase(shortName()) || name.strip().equalsIgnoreCase(fullName);
+    }
+
     public FamilyGroup getFamilyGroup() {
         return familyGroup;
     }

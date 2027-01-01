@@ -20,10 +20,10 @@ public final class WebJobDtos {
     }
 
     /**
-     * turn is the runner's signed request, for the member who must take over. watch lets that member see the page while
+     * A job has a todo or a chat. turn is the runner's signed request, for the member who must take over. watch lets that member see the page while
      * the runner works. Both are null for everybody else.
      */
-    public record WebJobView(UUID id, UUID todoId, String brief, WebJob.Status status, String askedBy, Instant askedAt,
+    public record WebJobView(UUID id, UUID todoId, UUID chatId, boolean lookUp, String brief, WebJob.Status status, String askedBy, Instant askedAt,
                              Instant endedAt, String result, @JsonRawValue String turn,
                              @JsonRawValue String watch, List<Step> steps) {
     }
@@ -50,7 +50,16 @@ public final class WebJobDtos {
     public record LiveTicket(String ticket) {
     }
 
-    public record RunnerJob(UUID id, String brief) {
+    /** From the agent, in the chat with this id. */
+    public record ChatJobInput(UUID chatId, String brief, Boolean onlyLooksUp) {
+    }
+
+    public record ChatJobStart(Outcome outcome) {
+        /** QUEUED: the browser does another job first. */
+        public enum Outcome { STARTED, QUEUED, NEEDS_APPROVAL }
+    }
+
+    public record RunnerJob(UUID id, String brief, boolean lookUp) {
     }
 
     public record RunnerJobStatus(WebJob.Status status) {

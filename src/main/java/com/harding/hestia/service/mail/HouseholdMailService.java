@@ -75,7 +75,7 @@ public class HouseholdMailService {
         FamilyGroup household = households.get(householdId);
         List<AppUser> inboxes = connectionRepository.findAllByMember_FamilyGroup(household).stream()
                 .map(MailConnection::getMember)
-                .filter(member -> memberName == null || nameOf(member).equalsIgnoreCase(memberName))
+                .filter(member -> memberName == null || member.isCalled(memberName))
                 .toList();
         if (inboxes.isEmpty()) {
             throw new NoSuchElementException(memberName == null

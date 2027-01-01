@@ -45,14 +45,14 @@ public class MemberRequests {
     }
 
     /**
-     * Whether a tool call can only come from a member's own words: one chat waits, a member started it, and no mail
-     * was read in it. With two chats, the call can be from either.
+     * Whether a tool call can only come from a member's own words: one chat waits, a member started it, and it holds
+     * nothing from an email or a website. With two chats, the call can be from either.
      */
     @Transactional(readOnly = true)
     public boolean isSurelyAMembersOwnWord(UUID householdId) {
         List<ChatConversation> waiting = messages.findPendingRepliesOfHousehold(householdId).stream()
                 .map(ChatMessage::getConversation).toList();
-        return waiting.size() == 1 && waiting.getFirst().getTask() == null && !waiting.getFirst().isMailRead();
+        return waiting.size() == 1 && waiting.getFirst().getTask() == null && !waiting.getFirst().canHoldWordsOfOthers();
     }
 
     /** The agent is about to see mail, for any of the chats that wait. */

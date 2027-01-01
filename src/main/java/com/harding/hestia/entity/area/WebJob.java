@@ -1,9 +1,11 @@
 package com.harding.hestia.entity.area;
 
+import com.harding.hestia.entity.chat.ChatConversation;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.FamilyGroup;
 import com.harding.hestia.service.crypto.EncryptedTextConverter;
 import jakarta.persistence.*;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -13,8 +15,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Work for a todo that the household's runner does in a browser. The runner is an agent with a browser and nothing
- * else: it gets only the brief, which a member read and approved.
+ * Work that the household's runner does in a browser, for a todo or for a member's chat. The runner is an agent with a
+ * browser and nothing else: it gets only the brief. A member read and approved it, or the job only looks things up.
  */
 @Entity
 @Table(indexes = @Index(name = "idx_web_job_household", columnList = "household_uuid"))
@@ -24,6 +26,8 @@ public class WebJob {
     static final Duration LONGEST = Duration.ofMinutes(45);
 
     public enum Status {
+        /** The agent wrote it in a chat, and it starts when the member agrees. */
+        OFFERED,
         /** For the runner to take it. */
         WAITING,
         WORKING,
@@ -47,9 +51,20 @@ public class WebJob {
     @JoinColumn(name = "household_uuid")
     private FamilyGroup household;
 
-    @ManyToOne(optional = false)
+    /** Null for a job of a chat. */
+    @ManyToOne
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Todo todo;
+
+    /** Null for a job of a todo. A chat is private to its owner, and so is its job. */
+    @ManyToOne
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    private ChatConversation chat;
+
+    /** It only looks things up: the runner refuses each sign-in and each final button. */
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    private boolean lookUp;
 
     /** The member who gets the runner's requests. Only this member can take over the page. */
     @ManyToOne(optional = false)
@@ -90,12 +105,31 @@ public class WebJob {
     protected WebJob() {
     }
 
-    public WebJob(Todo todo, AppUser askedBy, String brief, Instant now) {
-        this.household = todo.getHousehold();
-        this.todo = todo;
+    private WebJob(FamilyGroup household, AppUser askedBy, String brief, Instant now) {
+        this.household = household;
         this.askedBy = askedBy;
         this.brief = brief;
         this.askedAt = now;
+    }
+
+    public static WebJob forTodo(Todo todo, AppUser askedBy, String brief, Instant now) {
+        WebJob job = new WebJob(todo.getHousehold(), askedBy, brief, now);
+        job.todo = todo;
+        return job;
+    }
+
+    /** It waits for the member's approval. */
+    public static WebJob offeredIn(ChatConversation chat, String brief, boolean lookUp, Instant now) {
+        WebJob job = new WebJob(chat.getOwner().getFamilyGroup(), chat.getOwner(), brief, now);
+        job.chat = chat;
+        job.lookUp = lookUp;
+        job.status = Status.OFFERED;
+        return job;
+    }
+
+    public void approve(Instant now) {
+        status = Status.WAITING;
+        askedAt = now;
     }
 
     public void start(Instant now) {
@@ -137,6 +171,8 @@ public class WebJob {
     public UUID getId() { return id; }
     public FamilyGroup getHousehold() { return household; }
     public Todo getTodo() { return todo; }
+    public ChatConversation getChat() { return chat; }
+    public boolean isLookUp() { return lookUp; }
     public AppUser getAskedBy() { return askedBy; }
     public String getBrief() { return brief; }
     public Status getStatus() { return status; }

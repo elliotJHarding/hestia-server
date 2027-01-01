@@ -95,7 +95,33 @@ public class ChatConversation {
 
     /** True until the agent's first reply arrives. Until then, each message carries the chat's context. */
     public boolean isUnknownToAgent() {
-        return messages.stream().noneMatch(ChatMessage::isCompletedAgentReply);
+        return messages.stream().noneMatch(ChatMessage::isAgentsOwnReply);
+    }
+
+    /**
+     * What Hestia's browser found. The chat keeps its last change: preferences that changed since then still go to the
+     * agent with the next message.
+     */
+    public ChatMessage addWebAnswer(String text) {
+        ChatMessage answer = ChatMessage.foundOnTheWeb(this, text);
+        messages.add(answer);
+        return answer;
+    }
+
+    /** What the browser found since the agent last replied. The agent does not know it yet. */
+    public List<ChatMessage> webAnswersNewToAgent() {
+        long lastReply = messages.stream().filter(ChatMessage::isAgentsOwnReply).mapToLong(ChatMessage::getId).max().orElse(0);
+        return messages.stream().filter(message -> message.isFromWeb() && message.getId() > lastReply).toList();
+    }
+
+    /** True while the agent works on what the server asked. A member can write in the chat after that. */
+    public boolean isDoingServersTask() {
+        return task != null && messages.stream().filter(message -> message.getAuthor() == ChatMessage.Author.MEMBER).count() == 1;
+    }
+
+    /** An email or a website can speak through the chat, so a call from it is not surely the member's own word. */
+    public boolean canHoldWordsOfOthers() {
+        return mailRead || messages.stream().anyMatch(ChatMessage::isFromWeb);
     }
 
     public void mailWasRead() {
