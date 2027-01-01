@@ -10,6 +10,7 @@ import com.harding.hestia.service.calendar.ComingUp;
 import com.harding.hestia.service.calendar.ComingUpService;
 import com.harding.hestia.service.calendar.EventTime;
 import com.harding.hestia.service.calendar.CalendarConnectionService;
+import com.harding.hestia.service.calendar.CalendarGateway.Look;
 import com.harding.hestia.service.calendar.CalendarRefusedException;
 import com.harding.hestia.service.calendar.HouseholdCalendars;
 import com.harding.hestia.service.calendar.HouseholdCalendars.HouseholdCalendarEntry;
@@ -22,7 +23,6 @@ import org.springframework.web.bind.annotation.*;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 /** A member lets Hestia manage the calendar, sees what it thinks each calendar is for, and approves its changes. */
@@ -30,14 +30,24 @@ import java.util.UUID;
 @RequestMapping("/calendar")
 public class HouseholdCalendarController {
 
-    /** managed: this member lets Hestia manage events with their Google account. calendars: those it knows the purpose of. */
+    /** managed: this member lets Hestia manage events with their Google account. calendars: those that they see there. */
     public record CalendarManagementDto(boolean managed, List<CalendarNoteDto> calendars) {
     }
 
-    public record CalendarNoteDto(String id, String name, String purpose, CalendarNote.Use use) {
-        static Optional<CalendarNoteDto> of(HouseholdCalendarEntry calendar) {
-            return calendar.note().map(note -> new CalendarNoteDto(calendar.id(), calendar.name(), note.getPurpose(), note.getUse()));
+    /**
+     * purpose and use are null until the agent or a member says them. colour: as the member sees it in Google.
+     * canAddEvents: a member who can edit the calendar lets Hestia manage events.
+     */
+    public record CalendarNoteDto(String id, String name, String colour, String purpose, CalendarNote.Use use, boolean canAddEvents) {
+        static CalendarNoteDto of(HouseholdCalendarEntry calendar, AppUser member) {
+            return new CalendarNoteDto(calendar.id(), calendar.name(), calendar.lookFor(member).map(Look::colour).orElse(null),
+                    calendar.note().filter(CalendarNote::hasPurpose).map(CalendarNote::getPurpose).orElse(null),
+                    calendar.use().orElse(null), calendar.isEditable());
         }
+    }
+
+    /** A null or empty purpose leaves it to the agent to work out. */
+    public record CalendarDecision(String id, String purpose, CalendarNote.Use use) {
     }
 
     public record ConnectCalendarRequest(String authCode, ClientTypes.GoogleCodeFlow codeFlow) {
@@ -97,8 +107,8 @@ public class HouseholdCalendarController {
     @GetMapping("/management")
     public CalendarManagementDto management(@AuthenticationPrincipal AppUser member) {
         List<CalendarNoteDto> notes = member.getFamilyGroup() == null ? List.of()
-                : calendars.find(member.getFamilyGroup().getUuid()).calendars().stream()
-                .map(CalendarNoteDto::of).flatMap(Optional::stream).toList();
+                : calendars.find(member.getFamilyGroup().getUuid()).seenBy(member).calendars().stream()
+                .map(calendar -> CalendarNoteDto.of(calendar, member)).toList();
         return new CalendarManagementDto(calendars.isManagedBy(member), notes);
     }
 
@@ -110,6 +120,16 @@ public class HouseholdCalendarController {
         }
         connectionService.connect(member, body.authCode(), ClientTypes.googleRedirectUri(request, body.codeFlow()));
         return management(member);
+    }
+
+    /** The member says what a calendar is for and what Hestia does with it. The agent cannot change it back. */
+    @PutMapping("/management/calendars")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void decide(@RequestBody CalendarDecision decision, @AuthenticationPrincipal AppUser member) {
+        UUID householdId = MemberHousehold.of(member);
+        HouseholdCalendarEntry calendar = calendars.find(householdId).seenBy(member).get(decision.id());
+        String purpose = decision.purpose() == null ? "" : decision.purpose().strip();
+        calendars.saveNote(householdId, calendar, purpose, decision.use(), true);
     }
 
     /** The changes to members' own events that wait for approval. Any member of the household can decide. */

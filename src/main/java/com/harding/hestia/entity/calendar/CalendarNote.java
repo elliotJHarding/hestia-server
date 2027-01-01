@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /**
  * What one of the household's Google calendars is for. The agent infers it from the calendar's events, and a member
- * corrects it in a chat.
+ * corrects it in the app or in a chat.
  */
 @Entity
 @Table(uniqueConstraints = @UniqueConstraint(columnNames = {"household_uuid", "calendar_id"}))
@@ -34,6 +34,7 @@ public class CalendarNote {
     @Column(name = "calendar_id", nullable = false)
     private String calendarId;
 
+    /** Empty when a member chose the use and said nothing more. */
     @Column(nullable = false, length = 500)
     private String purpose;
 
@@ -64,6 +65,7 @@ public class CalendarNote {
 
     public String getCalendarId() { return calendarId; }
     public String getPurpose() { return purpose; }
+    public boolean hasPurpose() { return !purpose.isBlank(); }
     public Use getUse() { return use; }
     public boolean isSaidByMember() { return saidByMember; }
 }

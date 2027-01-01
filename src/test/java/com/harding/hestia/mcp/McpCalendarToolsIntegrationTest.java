@@ -139,6 +139,35 @@ class McpCalendarToolsIntegrationTest extends BaseControllerTest {
     }
 
     @Test
+    void theAgentCannotUndoWhatAMemberDecidedInTheApp() throws Exception {
+        note(family, "EVENTS", false);
+
+        decideCalendar(sam, family, "School only", "READ_ONLY").andExpect(status().isNoContent());
+
+        assertThat(errorOf("save_calendar_note", Map.of("calendarId", family, "purpose", "Everything", "use", "EVENTS")))
+                .contains("School only").contains("Their word wins");
+    }
+
+    @Test
+    void whenAMemberChoosesOnlyTheUseTheAgentAddsThePurpose() throws Exception {
+        decideCalendar(alex, family, null, "READ_ONLY").andExpect(status().isNoContent());
+        assertThat(agent.call("list_calendars", Map.of()).at("/calendars/1/purpose").isNull()).isTrue();
+
+        note(family, "EVENTS", false);
+
+        JsonNode calendar = agent.call("list_calendars", Map.of()).at("/calendars/1");
+        assertThat(calendar.get("purpose").asText()).isEqualTo("A purpose");
+        assertThat(calendar.get("use").asText()).isEqualTo("READ_ONLY");
+    }
+
+    @Test
+    void aMemberCannotDecideAboutACalendarThatTheyDoNotSee() throws Exception {
+        decideCalendar(sam, alexs, "Mine now", "IGNORED").andExpect(status().isNotFound());
+
+        assertThat(notes.findAllByHousehold_Uuid(household.getUuid())).isEmpty();
+    }
+
+    @Test
     void noEmailCanChangeWhatACalendarIsFor() {
         triages.save(new MailTriage(alex, 1, Instant.now()));
 
@@ -332,6 +361,13 @@ class McpCalendarToolsIntegrationTest extends BaseControllerTest {
 
     private void note(String calendarId, String use, boolean saidByMember) {
         agent.call("save_calendar_note", Map.of("calendarId", calendarId, "purpose", "A purpose", "use", use, "saidByMember", saidByMember));
+    }
+
+    /** In the app, on the calendar's own screen. */
+    private ResultActions decideCalendar(AppUser member, String calendarId, String purpose, String use) throws Exception {
+        Map<String, Object> decision = new HashMap<>(Map.of("id", calendarId, "use", use));
+        decision.put("purpose", purpose);
+        return mockMvc.perform(authenticatedPut("/calendar/management/calendars", member).content(toJson(decision)));
     }
 
     private String addSwimming(String calendarId) {
