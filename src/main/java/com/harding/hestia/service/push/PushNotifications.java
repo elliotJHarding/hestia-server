@@ -1,6 +1,7 @@
 package com.harding.hestia.service.push;
 
 import com.harding.hestia.entity.area.Todo;
+import com.harding.hestia.entity.area.WebJob;
 import com.harding.hestia.entity.push.PushDevice;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.repository.PushDeviceRepository;
@@ -77,8 +78,13 @@ public class PushNotifications {
     }
 
     /** The member asked for the job, so this also comes in the night. */
-    public void webJobNeedsMember(AppUser member, Todo todo) {
-        webJob(member, todo, "Hestia needs your help to finish this");
+    public void webJobNeedsMember(WebJob job) {
+        String words = "Hestia needs your help to finish this";
+        if (job.getTodo() != null) {
+            webJob(job.getAskedBy(), job.getTodo(), words);
+        } else {
+            chatReply(job.getAskedBy(), job.getChat().getId(), job.getChat().getTitle(), words);
+        }
     }
 
     public void webJobEnded(AppUser member, Todo todo, boolean done) {

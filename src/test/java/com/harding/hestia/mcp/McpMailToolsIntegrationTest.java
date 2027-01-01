@@ -182,6 +182,17 @@ class McpMailToolsIntegrationTest extends BaseControllerTest {
     }
 
     @Test
+    void searchMailFindsAMemberByTheNameThatTheHouseholdUses() {
+        alex.getPublicDetails().setName("Alex Harding");
+        alex.getPublicDetails().setGivenName("Alex");
+        appUserRepository.save(alex);
+
+        for (String name : List.of("Alex", " alex harding ")) {
+            mainAgent.call("search_mail", Map.of("query", "two", "member", name));
+        }
+    }
+
+    @Test
     void searchMailRefusesAMemberWhoHasNotConnectedAnInbox() {
         CallToolResult result = mainAgent.callTool("search_mail", Map.of("query", "anything", "member", "Robin"));
 

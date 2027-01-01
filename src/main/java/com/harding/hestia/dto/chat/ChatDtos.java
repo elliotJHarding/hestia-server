@@ -63,14 +63,15 @@ public final class ChatDtos {
     /**
      * @param steps    what the agent did for this reply, oldest first. Empty for a member's message.
      * @param pictures the ids of the pictures that the member sent. The app gets each one from /pictures/{id}.
+     * @param fromWeb  Hestia's browser found this. The steps are what the browser did.
      * @param activity what Hestia does now, for example "Reading an email". Null unless the reply is pending.
      */
     public record Message(Long id, ChatMessage.Author author, ChatMessage.Status status, String text, Instant createdAt,
-                          List<String> steps, List<UUID> pictures, String activity) {
+                          List<String> steps, List<UUID> pictures, boolean fromWeb, String activity) {
 
         public static Message of(ChatMessage message, List<String> steps, List<UUID> pictures, String activity) {
             return new Message(message.getId(), message.getAuthor(), message.getStatus(), message.getText(),
-                    message.getCreatedAt(), steps, pictures, activity);
+                    message.getCreatedAt(), steps, pictures, message.isFromWeb(), activity);
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.harding.hestia.service.mcp;
 
+import com.harding.hestia.dto.area.WebJobDtos.ChatJobStart;
 import com.harding.hestia.dto.preference.PreferenceDtos.PreferenceView;
 import com.harding.hestia.entity.preference.Preference;
 import com.harding.hestia.service.calendar.CalendarChangeService.Added;
@@ -44,6 +45,7 @@ final class ToolCallLabels {
             case "list_preferences" -> "Checking what you like";
             case "save_preference" -> "Remembering this";
             case "ask_member" -> "Asking a question on Home";
+            case "start_web_job" -> "Opening the browser";
             default -> "Saving what it found";
         };
     }
@@ -92,6 +94,8 @@ final class ToolCallLabels {
             case "list_preferences" -> "Checked what you like";
             case "save_preference" -> remembered((PreferenceView) result);
             case "ask_member" -> "Asked a question on Home";
+            case "start_web_job" -> ((ChatJobStart) result).outcome() == ChatJobStart.Outcome.NEEDS_APPROVAL
+                    ? "Prepared a job for the browser" : "Started the browser";
             default -> "Used " + tool.replace('_', ' ');
         };
     }

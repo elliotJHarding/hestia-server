@@ -210,8 +210,7 @@ public class TodoService {
         }
         List<AppUser> members = userRepository.findAllByFamilyGroup(household);
         List<AppUser> named = members.stream()
-                .filter(member -> name.strip().equalsIgnoreCase(member.shortName())
-                        || name.strip().equalsIgnoreCase(Actor.member(member).name()))
+                .filter(member -> member.isCalled(name))
                 .toList();
         if (named.size() != 1) {
             throw new IllegalArgumentException("assignee must be 'anyone' or one of: "

@@ -2,6 +2,7 @@ package com.harding.hestia.entity.chat;
 
 import com.harding.hestia.service.crypto.EncryptedTextConverter;
 import jakarta.persistence.*;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.time.Instant;
 
@@ -34,6 +35,11 @@ public class ChatMessage {
     @Column(nullable = false)
     private Instant createdAt;
 
+    /** Hestia's browser found this. Its words come from websites, and the agent has not seen them yet. */
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    private boolean fromWeb;
+
     /** When a screen first showed this agent reply to the member. Null until then. */
     private Instant seenAt;
 
@@ -56,6 +62,12 @@ public class ChatMessage {
         return new ChatMessage(conversation, Author.AGENT, Status.PENDING, null);
     }
 
+    static ChatMessage foundOnTheWeb(ChatConversation conversation, String text) {
+        ChatMessage message = new ChatMessage(conversation, Author.AGENT, Status.COMPLETE, text);
+        message.fromWeb = true;
+        return message;
+    }
+
     public void complete(String replyText) {
         this.text = replyText;
         this.status = Status.COMPLETE;
@@ -76,6 +88,15 @@ public class ChatMessage {
         if (author == Author.AGENT && !isPending() && seenAt == null) {
             seenAt = at;
         }
+    }
+
+    public boolean isFromWeb() {
+        return fromWeb;
+    }
+
+    /** The agent wrote it, so the agent knows all that came before it. */
+    public boolean isAgentsOwnReply() {
+        return isCompletedAgentReply() && !fromWeb;
     }
 
     public boolean isSeen() {

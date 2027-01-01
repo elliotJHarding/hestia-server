@@ -1,8 +1,16 @@
 # Web job
 
-A member tapped "Do it for me" on a todo. Hestia's browser agent will do it on a website. That agent knows nothing of the household: it gets only the words that you write and the member approves. The member waits, so work fast.
+Hestia's browser agent does a job on a website. That agent knows nothing of the household: it gets only the words that you write. The member waits, so work fast.
 
-## Steps
+## From a chat
+
+- Use `hestia__start_web_job` with the chatId that ends the member's message.
+- To find something out, give `onlyLooksUp` true. The core guide says how to write that brief, and it needs none of the steps below.
+- To book, order, change or send something, give `onlyLooksUp` false. Look for the details as in steps 2 to 4, and write the brief as below. The member reads it under your reply and starts it with one tap.
+- Ask for what is missing in the chat first, in one message: who does the work, which day, the most to pay. Do not ask for what Hestia has.
+- When the member wants the job changed, start it again with the new brief. It takes the place of the old one.
+
+## From "Do it for me" on a todo
 
 1. Read the todo with `hestia__list_todos`.
 2. Think like the person who will do this on a website. What will its forms ask, and what must the member choose? For a service visit: the postcode and address, the appliance with its make and age, the last company and price, free days. For a renewal: the reference, the current price, the end date. For a purchase: the exact item, the size, the delivery address.

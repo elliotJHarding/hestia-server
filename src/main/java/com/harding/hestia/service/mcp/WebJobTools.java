@@ -1,9 +1,11 @@
 package com.harding.hestia.service.mcp;
 
+import com.harding.hestia.dto.area.WebJobDtos.ChatJobInput;
 import com.harding.hestia.dto.area.WebJobDtos.WebJobPlanInput;
 import com.harding.hestia.entity.agent.AgentTokenClass;
 import com.harding.hestia.entity.area.JobQuestion;
 import com.harding.hestia.service.area.WebJobPlanService;
+import com.harding.hestia.service.area.WebJobService;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import org.springframework.stereotype.Component;
 
@@ -12,21 +14,39 @@ import java.util.Map;
 
 import static com.harding.hestia.service.mcp.McpSchemas.*;
 
-/** The agent writes a web job for the browser agent, which knows nothing of the household. */
+/** The agent writes web jobs for the browser agent, which knows nothing of the household. */
 @Component
 public class WebJobTools implements McpToolSet {
 
     private final WebJobPlanService plans;
+    private final WebJobService jobs;
     private final McpTools mcpTools;
 
-    public WebJobTools(WebJobPlanService plans, McpTools mcpTools) {
+    public WebJobTools(WebJobPlanService plans, WebJobService jobs, McpTools mcpTools) {
         this.plans = plans;
+        this.jobs = jobs;
         this.mcpTools = mcpTools;
     }
 
     @Override
     public List<SyncToolSpecification> tools(AgentTokenClass tokenClass) {
-        return tokenClass == AgentTokenClass.MAIN ? List.of(savePlan()) : List.of();
+        return tokenClass == AgentTokenClass.MAIN ? List.of(start(), savePlan()) : List.of();
+    }
+
+    private SyncToolSpecification start() {
+        return mcpTools.record("start_web_job",
+                "Gives a job to Hestia's browser, for the member who waits in this chat. The browser's answer comes into the "
+                        + "chat by itself, mostly within 2 minutes. Do not wait for it. The outcome in the result says what to "
+                        + "tell the member, in one short sentence. STARTED: you are looking now. QUEUED: the browser finishes "
+                        + "another job first. NEEDS_APPROVAL: the job is under your reply, and starts when they agree.",
+                Map.of("chatId", id("The chatId that ends the member's message."),
+                        "brief", string("All that the browser agent will know, at most 1,500 characters. The question to answer, "
+                                + "the website when one is known, and the limits that the member gave. No fact about the member "
+                                + "or the household that the website does not need."),
+                        "onlyLooksUp", bool("True when it only finds something out. It then cannot sign in, book, order, pay or "
+                                + "send a form. False for everything else.")),
+                List.of("chatId", "brief", "onlyLooksUp"),
+                (household, args) -> jobs.startFromChat(household, args.as(ChatJobInput.class)));
     }
 
     private SyncToolSpecification savePlan() {
