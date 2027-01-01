@@ -4,6 +4,7 @@ import com.harding.hestia.entity.area.Bill;
 import com.harding.hestia.entity.area.HouseItem;
 import com.harding.hestia.entity.area.InsurancePolicy;
 import com.harding.hestia.entity.area.Todo;
+import com.harding.hestia.entity.area.Trip;
 import com.harding.hestia.entity.area.Vehicle;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.FamilyGroup;
@@ -44,4 +45,6 @@ public interface TodoRepository extends ListCrudRepository<Todo, UUID> {
     void deleteAllByHouseItem(HouseItem houseItem);
 
     void deleteAllByBill(Bill bill);
+
+    void deleteAllByTrip(Trip trip);
 }

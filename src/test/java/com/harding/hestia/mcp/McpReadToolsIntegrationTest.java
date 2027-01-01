@@ -97,7 +97,7 @@ class McpReadToolsIntegrationTest extends BaseControllerTest {
                 "list_vehicles", "list_insurance_policies", "list_areas", "get_upcoming_dates", "guide",
                 "save_vehicle", "save_insurance_policy", "create_area", "update_area", "set_area_blocks",
                 "get_house", "list_house_items", "save_house", "save_house_item",
-                "list_bills", "list_meter_readings", "save_bill", "add_meter_reading",
+                "list_bills", "list_meter_readings", "save_bill", "add_meter_reading", "list_trips", "save_trip", "save_area_picture",
                 "list_missing_logos", "save_logo", "list_todos", "add_todo", "close_todo", "change_todo",
                 "list_questions", "ask_member", "prepare_todo", "list_follow_ups", "save_follow_up",
                 "close_follow_up", "save_brief", "list_preferences", "save_preference", "search_mail", "read_mail", "read_attachment",

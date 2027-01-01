@@ -38,6 +38,7 @@ final class ToolCallLabels {
             case "list_insurance_policies" -> "Looking at your insurance policies";
             case "get_house", "list_house_items" -> "Looking at your house";
             case "list_bills", "list_meter_readings" -> "Looking at your bills";
+            case "list_trips" -> "Looking at your trips";
             case "list_todos" -> "Looking at your todos";
             case "list_questions" -> "Checking what you told Hestia";
             case "list_follow_ups" -> "Looking at what is still open";
@@ -78,6 +79,9 @@ final class ToolCallLabels {
             case "save_house" -> "Saved your house";
             case "save_house_item" -> "Saved a house item";
             case "list_bills", "list_meter_readings" -> "Looked at your bills";
+            case "list_trips" -> "Looked at your trips";
+            case "save_trip" -> "Saved a trip";
+            case "save_area_picture" -> "Added your picture to an area";
             case "save_bill" -> "Saved a bill";
             case "add_meter_reading" -> "Added a meter reading";
             case "list_missing_logos" -> "Checked which logos are missing";

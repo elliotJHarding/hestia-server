@@ -5,8 +5,9 @@ the guidance. OpenClaw owns the capabilities, such as `image_generate`. This plu
 
 - `before_prompt_build`: puts Hestia's core guide (`GET /api/agent/guides/core`) in each prompt. It keeps a copy
   for 5 minutes, and keeps the last good copy when Hestia does not answer.
-- `hestia_attach_picture(path, vehicleId | house: true | look, lastDay)`: reads a PNG that `image_generate` made (only from
-  `/home/node/.openclaw/media`) and sends it to `PUT /api/agent/vehicles/{id}/picture`, or with `house: true` to
+- `hestia_attach_picture(path, vehicleId | tripId | house: true | look, lastDay)`: reads a PNG that `image_generate` made (only from
+  `/home/node/.openclaw/media`) and sends it to `PUT /api/agent/vehicles/{id}/picture`, or with `tripId` to
+  `PUT /api/agent/trips/{id}/picture`, or with `house: true` to
   `PUT /api/agent/house/picture`, or with `look` to `PUT /api/agent/house/look`. MCP cannot carry a file.
 - `hestia_street_view()`: gets the Street View photo of the house (`GET /api/agent/house/street-view`) and saves it
   as `hestia-street-view.jpg` in the chat's sandbox workspace, for `image_generate` to read as its reference image.

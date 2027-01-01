@@ -98,7 +98,7 @@ class TodoControllerIntegrationTest extends AreaControllerTestBase {
     void aRemovedAgentTodoDoesNotComeBackFromTheSameEmail() throws Exception {
         UUID household = alex.getFamilyGroup().getUuid();
         AgentTodoInput fine = new AgentTodoInput("Pay the Camden parking fine", null, TodoKind.FINE, null, null,
-                null, null, null, null, "1:abc", "Camden email, 2 Dec 2026");
+                null, null, null, null, null, "1:abc", "Camden email, 2 Dec 2026");
         String id = todos.addFromAgent(household, fine).id().toString();
         String own = created(alex, "/todos", Map.of("title", "Buy screenwash"));
 
@@ -178,7 +178,7 @@ class TodoControllerIntegrationTest extends AreaControllerTestBase {
 
         postAs(alex, "/todos", Map.of("title", "Pay", "vehicleId", golf, "billId", water))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("A todo can name one of vehicleId, policyId, houseItemId and billId."));
+                .andExpect(jsonPath("$.detail").value("A todo can name one of vehicleId, policyId, houseItemId, billId and tripId."));
     }
 
     @Test

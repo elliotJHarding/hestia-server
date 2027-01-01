@@ -69,13 +69,16 @@ async function readPicture(given) {
   return bytes;
 }
 
-/** Where a drawing goes in Hestia: a car, the house, or a look that dresses the house up. Exactly one. */
-function pictureTargetOf({ vehicleId, house, look, lastDay } = {}) {
-  if ([vehicleId, house === true, look].filter(Boolean).length !== 1) {
-    throw new Error("Give exactly one of vehicleId, house: true and look.");
+/** Where a drawing goes in Hestia: a car, a trip, the house, or a look that dresses the house up. Exactly one. */
+function pictureTargetOf({ vehicleId, tripId, house, look, lastDay } = {}) {
+  if ([vehicleId, tripId, house === true, look].filter(Boolean).length !== 1) {
+    throw new Error("Give exactly one of vehicleId, tripId, house: true and look.");
   }
   if (vehicleId) {
     return { url: `/agent/vehicles/${encodeURIComponent(vehicleId)}/picture`, done: "The picture is on the car in Hestia." };
+  }
+  if (tripId) {
+    return { url: `/agent/trips/${encodeURIComponent(tripId)}/picture`, done: "The picture is on the trip in Hestia." };
   }
   if (look) {
     const query = new URLSearchParams({ name: look, ...(lastDay ? { lastDay } : {}) });
@@ -90,9 +93,9 @@ function attachPictureTool(api) {
     create: (context) => ({
       name: "hestia_attach_picture",
       label: "Attach a picture in Hestia",
-      description: "Attaches a picture that image_generate made to a car or to the house in Hestia, in place of its "
-        + "old picture, or as a look that dresses the house up. Follow the Hestia guide car-picture, house-picture or "
-        + "house-look.",
+      description: "Attaches a picture that image_generate made to a car, a trip or the house in Hestia, in place of "
+        + "its old picture, or as a look that dresses the house up. Follow the Hestia guide car-picture, trip-picture, "
+        + "house-picture or house-look.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -100,6 +103,7 @@ function attachPictureTool(api) {
         properties: {
           path: { type: "string", description: "The picture's path, exactly as image_generate gave it." },
           vehicleId: { type: "string", description: "For a car: its id, from hestia__list_vehicles." },
+          tripId: { type: "string", description: "For a trip: its id, from hestia__list_trips." },
           house: { type: "boolean", description: "For the house's own drawing: true." },
           look: { type: "string", description: "For a look of the house: its name, like \"Christmas\"." },
           lastDay: { type: "string", description: "The last day that the look shows, as YYYY-MM-DD." },

@@ -24,6 +24,11 @@ public record BriefLine(@JsonAlias("text") String subject, String detail, LocalD
         return memberId == null || memberId.equals(reader.getId());
     }
 
+    /** The other members never see it. Not named as a getter, or the stored JSON would hold it. */
+    public boolean onlyForOneMember() {
+        return memberId != null;
+    }
+
     /** Only such a line is worth a notification. A line about another day waits on Home. */
     public boolean isAbout(LocalDate day) {
         return day.equals(date);

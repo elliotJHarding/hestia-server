@@ -177,8 +177,8 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
                 .andExpect(jsonPath("$.lines[0].todoId").value(todo.toString()))
                 .andExpect(jsonPath("$.lines[1].onlyYou").value(true));
         mockMvc.perform(authenticatedGet("/brief", sam)).andExpect(jsonPath("$.lines", hasSize(1)));
-        verify(pushSender).send(List.of("alex-phone"), brief("Hestia has 2 things for you today"));
-        verify(pushSender).send(List.of("sam-phone"), brief("Hestia has 1 thing for you today"));
+        verify(pushSender).send(List.of("alex-phone"), brief("Parking fine · 1 private reminder"));
+        verify(pushSender).send(List.of("sam-phone"), brief("Parking fine"));
 
         mockMvc.perform(authenticatedPost("/brief/close", alex)).andExpect(status().isNoContent());
         mockMvc.perform(authenticatedGet("/brief", alex)).andExpect(jsonPath("$.lines", hasSize(0)));
@@ -239,13 +239,13 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
         night.done("Added a todo.", Instant.now());
         triages.save(night);
         todos.addFromAgent(household.getUuid(), new AgentTodoInput("Pay the parking fine", null, TodoKind.FINE, TODAY.plusDays(1),
-                null, null, null, null, null, alex.getId() + ":m1", null));
+                null, null, null, null, null, null, alex.getId() + ":m1", null));
         duringTheReview(() -> tools.call("save_brief", Map.of("lines", List.of(Map.of("subject", "Parking fine", "date", TODAY.toString())))));
         assertThat(dailyReviews.isBriefComing(household, MORNING)).isTrue();
 
         morningPasses();
 
-        verify(pushSender).send(List.of("alex-phone"), brief("Hestia has 1 thing for you today. From your email: Pay the parking fine"));
+        verify(pushSender).send(List.of("alex-phone"), brief("Parking fine. From your email: Pay the parking fine"));
         assertThat(triages.findAllByMemberAndNotificationDueTrue(alex)).isEmpty();
         assertThat(dailyReviews.isBriefComing(household, MORNING)).isFalse();
     }
@@ -348,7 +348,7 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
         morningPasses();
 
         assertThat(taskSent()).contains("\"member\":\"Sam\"");
-        verify(pushSender).send(List.of("sam-phone"), brief("Hestia has 1 thing for you today"));
+        verify(pushSender).send(List.of("sam-phone"), brief("1 private reminder"));
         verify(pushSender, never()).send(eq(List.of("alex-phone")), any());
         mockMvc.perform(authenticatedGet("/follow-ups", sam))
                 .andExpect(jsonPath("$[0].status").value("OPEN"))
@@ -426,12 +426,12 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
 
     private UUID aTodo(String title, LocalDate dueOn) {
         return todos.addFromAgent(household.getUuid(),
-                new AgentTodoInput(title, null, TodoKind.OTHER, dueOn, null, null, null, null, null, null, null)).id();
+                new AgentTodoInput(title, null, TodoKind.OTHER, dueOn, null, null, null, null, null, null, null, null)).id();
     }
 
     private void turnDown(String title) {
         UUID fromAnEmail = todos.addFromAgent(household.getUuid(), new AgentTodoInput(title, null, TodoKind.OTHER, null, null,
-                null, null, null, null, "email of " + title, "Newsletter email")).id();
+                null, null, null, null, null, "email of " + title, "Newsletter email")).id();
         todos.remove(household.getUuid(), fromAnEmail, Actor.member(sam));
     }
 

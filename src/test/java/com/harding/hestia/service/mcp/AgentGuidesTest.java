@@ -18,7 +18,8 @@ class AgentGuidesTest {
                 new DiscoveryArea("cars", "Cars"),
                 new DiscoveryArea("insurance", "Insurance"),
                 new DiscoveryArea("house", "House"),
-                new DiscoveryArea("bills", "Bills"));
+                new DiscoveryArea("bills", "Bills"),
+                new DiscoveryArea("holidays", "Holidays"));
     }
 
     @Test
@@ -29,7 +30,7 @@ class AgentGuidesTest {
     @Test
     void aChatWithNoAreaOrAnAreaWithNoGuideStartsWithEveryChatGuide() {
         assertThat(topicsIn(guides.forChat("Hello", null)))
-                .containsExactly("cars", "insurance", "house", "bills", "calendar")
+                .containsExactly("cars", "insurance", "house", "bills", "holidays", "calendar")
                 .isEqualTo(topicsIn(guides.forChat("Hello", "pets")));
     }
 

@@ -129,7 +129,7 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
     }
 
     private AgentTodoInput schoolLetterTodo(String title, LocalDate dueOn) {
-        return new AgentTodoInput(title, null, TodoKind.OTHER, dueOn, null, null, null, null, null, mailId("letter"), null);
+        return new AgentTodoInput(title, null, TodoKind.OTHER, dueOn, null, null, null, null, null, null, mailId("letter"), null);
     }
 
     // --- faults
@@ -246,8 +246,8 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
     void onlyNearTodosFromTheMembersOwnEmailNotify() throws Exception {
         LocalDate tomorrow = LocalDate.now().plusDays(1);
         triageAdds(todo("Send a meter reading", TodoKind.METER_READING, LocalDate.now().plusDays(4)),
-                new AgentTodoInput("Call the plumber", null, TodoKind.OTHER, tomorrow, null, null, null, null, null, null, null),
-                new AgentTodoInput("Reply to Sam's club", null, TodoKind.OTHER, tomorrow, null, null, null, null, null, "0:m1", null));
+                new AgentTodoInput("Call the plumber", null, TodoKind.OTHER, tomorrow, null, null, null, null, null, null, null, null),
+                new AgentTodoInput("Reply to Sam's club", null, TodoKind.OTHER, tomorrow, null, null, null, null, null, null, "0:m1", null));
 
         mailTriage.advanceAll();
 
@@ -334,7 +334,7 @@ class MailTriageServiceIntegrationTest extends MailTriageTestBase {
     }
 
     private AgentTodoInput todo(String title, TodoKind kind, LocalDate dueOn) {
-        return new AgentTodoInput(title, null, kind, dueOn, null, null, null, null, null, mailId("m1"), null);
+        return new AgentTodoInput(title, null, kind, dueOn, null, null, null, null, null, null, mailId("m1"), null);
     }
 
     private Todo todoTitled(String title) {

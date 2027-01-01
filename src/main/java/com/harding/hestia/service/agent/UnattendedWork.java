@@ -35,7 +35,7 @@ public class UnattendedWork {
 
     /** A change to the household's structure, or work on a website, which can carry private facts out. */
     private static final Set<String> MEMBER_STARTED = Set.of("create_area", "update_area", "set_area_blocks",
-            "start_web_job");
+            "save_area_picture", "start_web_job");
     /**
      * An answer to a question becomes a fact, so an email must not choose what Hestia asks. Nor must an email write
      * on a member's own todo.

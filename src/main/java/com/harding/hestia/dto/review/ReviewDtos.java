@@ -28,7 +28,7 @@ public final class ReviewDtos {
 
         public static LineView of(BriefLine line) {
             return new LineView(line.subject(), line.detail(), line.date(),
-                    line.detail() == null ? line.subject() : line.subject() + ": " + line.detail(), line.memberId() != null, line.todoId(), line.area());
+                    line.detail() == null ? line.subject() : line.subject() + ": " + line.detail(), line.onlyForOneMember(), line.todoId(), line.area());
         }
     }
 

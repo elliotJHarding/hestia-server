@@ -23,11 +23,11 @@ import java.util.stream.Stream;
 public class AgentGuides {
 
     public static final String CORE = "core";
-    public static final List<String> TOPICS = List.of("cars", "insurance", "house", "bills", "car-picture",
-            "house-picture", "house-look", "discovery", "mail-triage", "daily-review", "calendar", "web-job");
+    public static final List<String> TOPICS = List.of("cars", "insurance", "house", "bills", "holidays",
+            "car-picture", "trip-picture", "house-picture", "house-look", "discovery", "mail-triage", "daily-review", "calendar", "web-job");
 
     /** The topics that a member can ask about in any chat. The others are for tasks that Hestia starts. */
-    private static final List<String> CHAT_TOPICS = List.of("cars", "insurance", "house", "bills", "calendar");
+    private static final List<String> CHAT_TOPICS = List.of("cars", "insurance", "house", "bills", "holidays", "calendar");
 
     private static final Pattern DISCOVERY_SECTION = Pattern.compile("\\n## Discovery\\n.*?(?=\\n## |\\z)", Pattern.DOTALL);
 

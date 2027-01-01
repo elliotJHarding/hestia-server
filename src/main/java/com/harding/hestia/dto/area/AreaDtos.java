@@ -100,11 +100,11 @@ public final class AreaDtos {
     }
 
     /**
-     * A member's todo. kind defaults to OTHER. vehicleId, policyId, houseItemId or billId says what the todo is
-     * about: at most one of them.
+     * A member's todo. kind defaults to OTHER. vehicleId, policyId, houseItemId, billId or tripId says what the
+     * todo is about: at most one of them.
      */
     public record TodoInput(String title, String notes, TodoKind kind, LocalDate dueOn, BigDecimal amount,
-                            UUID vehicleId, UUID policyId, UUID houseItemId, UUID billId) {
+                            UUID vehicleId, UUID policyId, UUID houseItemId, UUID billId, UUID tripId) {
     }
 
     /**
@@ -112,13 +112,13 @@ public final class AreaDtos {
      * the same kind of todo twice, even after a member closed it.
      */
     public record AgentTodoInput(String title, String notes, TodoKind kind, LocalDate dueOn, BigDecimal amount,
-                                 UUID vehicleId, UUID policyId, UUID houseItemId, UUID billId,
+                                 UUID vehicleId, UUID policyId, UUID houseItemId, UUID billId, UUID tripId,
                                  String sourceEmailId, String basis) {
     }
 
     /** prepared: what Hestia found or drafted for it. */
     public record TodoView(UUID id, String title, String notes, String prepared, TodoKind kind, LocalDate dueOn, BigDecimal amount,
-                           UUID vehicleId, UUID policyId, UUID houseItemId, UUID billId, TodoOrigin origin,
+                           UUID vehicleId, UUID policyId, UUID houseItemId, UUID billId, UUID tripId, TodoOrigin origin,
                            String basis, LocalDate createdOn, LocalDate closedOn, Todo.Closed closedBecause,
                            String closedBy, Source lastChange, Assignee assignee) {
     }
@@ -216,6 +216,29 @@ public final class AreaDtos {
                            String notes, StatusView state, Source lastChange) {
     }
 
+    /**
+     * datesSource and datesBasis work like a car date's source and basis, for both dates together. placeSource and
+     * placeBasis do the same for the place.
+     */
+    public record TripInput(String name, LocalDate startsOn, LocalDate endsOn, DateSource datesSource,
+                            String datesBasis, String place, DateSource placeSource, String placeBasis,
+                            String address, String who, String notes, List<TripBooking> bookings) {
+    }
+
+    /** One part of a trip. state is null when nobody knows yet if it is booked. */
+    public record BookingStatus(BookingState state, StatusView.Tone tone) {
+    }
+
+    public record TripStatuses(BookingStatus travel, BookingStatus stay, BookingStatus car, BookingStatus activities) {
+    }
+
+    /** By start date. pictureMadeAt is null when the trip has no drawing. It changes with each new drawing. */
+    public record TripView(UUID id, String name, LocalDate startsOn, LocalDate endsOn, DateSource datesSource,
+                           String datesBasis, String place, DateSource placeSource, String placeBasis,
+                           String address, String who, String notes, List<TripBooking> bookings,
+                           TripStatuses statuses, Instant pictureMadeAt, Source lastChange) {
+    }
+
     /** A row shows the logo whose name its provider's name starts with. savedAt changes with each new logo. */
     public record LogoView(UUID id, String name, String domain, Instant savedAt) {
     }
@@ -257,8 +280,16 @@ public final class AreaDtos {
         }
     }
 
-    /** estimated: the agent worked the date out from a yearly cycle, so a member should check it. */
-    public record UpcomingDate(LocalDate date, String title, String area, String areaName, boolean estimated) {
+    /**
+     * endsOn is the last day of something that takes longer than a day, like a trip, else null. estimated: the agent
+     * worked the date out from a yearly cycle, so a member should check it.
+     */
+    public record UpcomingDate(LocalDate date, LocalDate endsOn, String title, String area, String areaName,
+                               boolean estimated) {
+
+        public UpcomingDate(LocalDate date, String title, String area, String areaName, boolean estimated) {
+            this(date, null, title, area, areaName, estimated);
+        }
 
         public UpcomingDate(LocalDate date, String title, String area, String areaName) {
             this(date, title, area, areaName, false);

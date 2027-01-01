@@ -3,6 +3,7 @@ package com.harding.hestia.service.push;
 import com.harding.hestia.entity.area.Todo;
 import com.harding.hestia.entity.area.WebJob;
 import com.harding.hestia.entity.push.PushDevice;
+import com.harding.hestia.entity.review.BriefLine;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.repository.PushDeviceRepository;
 import com.harding.hestia.service.area.SafeText;
@@ -20,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Tells a member's phones when something needs them, for example a finished chat reply.
@@ -66,11 +68,18 @@ public class PushNotifications {
         }
     }
 
-    /** The morning's brief, with the todos from the member's email that cannot wait. */
-    public void brief(AppUser member, int lines, List<Todo> fromMail) {
-        String body = "Hestia has %s for you today".formatted(lines == 1 ? "1 thing" : lines + " things")
-                + (fromMail.isEmpty() ? "" : ". From your email: " + titlesOf(fromMail));
+    /** What today's brief is about, with the todos from the member's email that cannot wait. */
+    public void brief(AppUser member, List<BriefLine> lines, List<Todo> fromMail) {
+        String body = subjectsOf(lines) + (fromMail.isEmpty() ? "" : ". From your email: " + titlesOf(fromMail));
         sendSafely(member, new PushMessage("Hestia", body, Map.of("screen", "home")));
+    }
+
+    /** Other people can read a lock screen, so a line that is for this member only is counted and not named. */
+    private static String subjectsOf(List<BriefLine> lines) {
+        Stream<String> named = lines.stream().filter(line -> !line.onlyForOneMember()).map(BriefLine::subject);
+        long unnamed = lines.stream().filter(BriefLine::onlyForOneMember).count();
+        Stream<String> counted = unnamed == 0 ? Stream.empty() : Stream.of(unnamed == 1 ? "1 private reminder" : unnamed + " private reminders");
+        return Stream.concat(named, counted).collect(Collectors.joining(" · "));
     }
 
     public void todoAssigned(AppUser assignee, String by, Todo todo) {

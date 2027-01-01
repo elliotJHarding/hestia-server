@@ -9,6 +9,8 @@ public enum DateSource {
     MEMBER,
     /** The agent read it in an email. */
     EMAIL,
+    /** The agent read it in a household calendar. */
+    CALENDAR,
     /** The agent worked it out from a yearly cycle, for example the last MOT plus one year. */
     ESTIMATED,
     /** The DVLA vehicle record. */

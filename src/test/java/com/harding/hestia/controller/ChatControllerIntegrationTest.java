@@ -150,7 +150,7 @@ class ChatControllerIntegrationTest extends BaseControllerTest {
         agentReplies("Noted.");
         AppUser sam = createTestUserWithFamily(uniqueEmail("sam"), "Sam", createTestFamilyGroup("Harding"));
         UUID todo = todos.add(sam.getFamilyGroup().getUuid(), new TodoInput("Book an eye test", null, null, null, null,
-                null, null, null, null), Actor.member(sam)).id();
+                null, null, null, null, null), Actor.member(sam)).id();
         UUID chat = chatService.conversationAboutTodo(sam, todo).getId();
 
         send(chat, sam, "Who did it last year?");

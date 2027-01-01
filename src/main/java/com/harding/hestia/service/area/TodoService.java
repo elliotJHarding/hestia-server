@@ -25,6 +25,7 @@ import com.harding.hestia.repository.BillRepository;
 import com.harding.hestia.repository.HouseItemRepository;
 import com.harding.hestia.repository.InsurancePolicyRepository;
 import com.harding.hestia.repository.TodoRepository;
+import com.harding.hestia.repository.TripRepository;
 import com.harding.hestia.repository.VehicleRepository;
 import com.harding.hestia.service.push.PushNotifications;
 import org.slf4j.Logger;
@@ -88,19 +89,21 @@ public class TodoService {
     private final InsurancePolicyRepository policyRepository;
     private final HouseItemRepository houseItemRepository;
     private final BillRepository billRepository;
+    private final TripRepository tripRepository;
     private final Households households;
     private final AppUserRepository userRepository;
     private final PushNotifications notifications;
 
     public TodoService(TodoRepository todoRepository, VehicleRepository vehicleRepository,
                        InsurancePolicyRepository policyRepository, HouseItemRepository houseItemRepository,
-                       BillRepository billRepository, Households households,
+                       BillRepository billRepository, TripRepository tripRepository, Households households,
                        AppUserRepository userRepository, PushNotifications notifications) {
         this.todoRepository = todoRepository;
         this.vehicleRepository = vehicleRepository;
         this.policyRepository = policyRepository;
         this.houseItemRepository = houseItemRepository;
         this.billRepository = billRepository;
+        this.tripRepository = tripRepository;
         this.households = households;
         this.userRepository = userRepository;
         this.notifications = notifications;
@@ -228,7 +231,7 @@ public class TodoService {
         FamilyGroup household = households.get(householdId);
         AgentTodoInput given = required("todo", input);
         TodoInput what = new TodoInput(given.title(), given.notes(), given.kind(), given.dueOn(), given.amount(),
-                given.vehicleId(), given.policyId(), given.houseItemId(), given.billId());
+                given.vehicleId(), given.policyId(), given.houseItemId(), given.billId(), given.tripId());
         String sourceKey = given.sourceEmailId() == null ? null
                 : sourceKeyOf(required("sourceEmailId", given.sourceEmailId().strip()), what);
         List<Todo> todos = todoRepository.findAllByHousehold(household);
@@ -499,10 +502,10 @@ public class TodoService {
         todo.setKind(kindOf(input));
         todo.setDueOn(input.dueOn());
         todo.setAmount(notNegative("amount", input.amount()));
-        long links = Stream.of(input.vehicleId(), input.policyId(), input.houseItemId(), input.billId())
+        long links = Stream.of(input.vehicleId(), input.policyId(), input.houseItemId(), input.billId(), input.tripId())
                 .filter(Objects::nonNull).count();
         if (links > 1) {
-            throw new IllegalArgumentException("A todo can name one of vehicleId, policyId, houseItemId and billId.");
+            throw new IllegalArgumentException("A todo can name one of vehicleId, policyId, houseItemId, billId and tripId.");
         }
         todo.setVehicle(input.vehicleId() == null ? null : vehicleRepository.findByIdAndHousehold(input.vehicleId(), household)
                 .orElseThrow(() -> new ItemNotFoundException("The household has no vehicle " + input.vehicleId() + ".")));
@@ -512,6 +515,8 @@ public class TodoService {
                 .orElseThrow(() -> new ItemNotFoundException("The household has no house item " + input.houseItemId() + ".")));
         todo.setBill(input.billId() == null ? null : billRepository.findByIdAndHousehold(input.billId(), household)
                 .orElseThrow(() -> new ItemNotFoundException("The household has no bill " + input.billId() + ".")));
+        todo.setTrip(input.tripId() == null ? null : tripRepository.findByIdAndHousehold(input.tripId(), household)
+                .orElseThrow(() -> new ItemNotFoundException("The household has no trip " + input.tripId() + ".")));
     }
 
     /**
@@ -532,7 +537,8 @@ public class TodoService {
                 && Objects.equals(todo.getVehicle() == null ? null : todo.getVehicle().getId(), input.vehicleId())
                 && Objects.equals(todo.getPolicy() == null ? null : todo.getPolicy().getId(), input.policyId())
                 && Objects.equals(todo.getHouseItem() == null ? null : todo.getHouseItem().getId(), input.houseItemId())
-                && Objects.equals(todo.getBill() == null ? null : todo.getBill().getId(), input.billId());
+                && Objects.equals(todo.getBill() == null ? null : todo.getBill().getId(), input.billId())
+                && Objects.equals(todo.getTrip() == null ? null : todo.getTrip().getId(), input.tripId());
     }
 
     private Todo find(FamilyGroup household, UUID id) {
@@ -545,7 +551,8 @@ public class TodoService {
                 todo.getAmount(), todo.getVehicle() == null ? null : todo.getVehicle().getId(),
                 todo.getPolicy() == null ? null : todo.getPolicy().getId(),
                 todo.getHouseItem() == null ? null : todo.getHouseItem().getId(),
-                todo.getBill() == null ? null : todo.getBill().getId(), todo.getOrigin(), todo.getBasis(),
+                todo.getBill() == null ? null : todo.getBill().getId(),
+                todo.getTrip() == null ? null : todo.getTrip().getId(), todo.getOrigin(), todo.getBasis(),
                 todo.getCreatedOn(), todo.getClosedOn(), todo.getClosedBecause(), todo.getClosedBy(),
                 todo.getLastChange() == null ? null : Source.of(todo.getLastChange()), Assignee.of(todo.getAssignee()));
     }

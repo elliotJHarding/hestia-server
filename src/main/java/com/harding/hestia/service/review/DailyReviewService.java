@@ -2,6 +2,7 @@ package com.harding.hestia.service.review;
 
 import com.harding.hestia.service.area.PreferenceService;
 import com.harding.hestia.entity.agent.UnattendedRun.Status;
+import com.harding.hestia.entity.review.BriefLine;
 import com.harding.hestia.entity.review.DailyReview;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.entity.user.FamilyGroup;
@@ -25,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -180,8 +182,8 @@ public class DailyReviewService {
         for (DailyReview review : reviews.findAllByNotificationDueTrue()) {
             if (review.getStatus() == Status.DONE && review.getDay().equals(today)) {
                 for (AppUser member : members.findAllByFamilyGroup(review.getHousehold())) {
-                    int forToday = (int) review.briefFor(member).stream().filter(line -> line.isAbout(today)).count();
-                    if (forToday > 0) {
+                    List<BriefLine> forToday = review.briefFor(member).stream().filter(line -> line.isAbout(today)).toList();
+                    if (!forToday.isEmpty()) {
                         notifications.brief(member, forToday, mailTodosToTell.take(member));
                     }
                 }

@@ -49,7 +49,7 @@ class LiveRelayIntegrationTest extends AreaControllerTestBase {
     void aJobNeedsAlex() {
         UUID household = alex.getFamilyGroup().getUuid();
         runner = tokens.issue(alex, AgentTokenClass.RUNNER).secret();
-        UUID todo = todos.add(household, new TodoInput("Book the boiler service", null, null, null, null, null, null, null, null),
+        UUID todo = todos.add(household, new TodoInput("Book the boiler service", null, null, null, null, null, null, null, null, null),
                 Actor.member(alex)).id();
         job = jobs.ask(alex, todo, "Book it").id();
         jobs.takeNext(household);
