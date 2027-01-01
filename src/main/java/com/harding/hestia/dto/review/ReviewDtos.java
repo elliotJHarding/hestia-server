@@ -16,17 +16,19 @@ public final class ReviewDtos {
     }
 
     /** A line as the agent writes it. member is a member's name, or null for the household. */
-    public record BriefLineInput(String text, String member, UUID todoId, String area) {
+    public record BriefLineInput(String subject, String detail, LocalDate date, String member, UUID todoId, String area) {
     }
 
     /** Today's brief for one member. No lines: nothing to show, or the member closed it. */
     public record BriefView(LocalDate day, List<LineView> lines) {
     }
 
-    public record LineView(String text, boolean onlyYou, UUID todoId, String area) {
+    /** text: the whole line, for an app from before January 2027, which shows nothing else. */
+    public record LineView(String subject, String detail, LocalDate date, String text, boolean onlyYou, UUID todoId, String area) {
 
         public static LineView of(BriefLine line) {
-            return new LineView(line.text(), line.memberId() != null, line.todoId(), line.area());
+            return new LineView(line.subject(), line.detail(), line.date(),
+                    line.detail() == null ? line.subject() : line.subject() + ": " + line.detail(), line.memberId() != null, line.todoId(), line.area());
         }
     }
 

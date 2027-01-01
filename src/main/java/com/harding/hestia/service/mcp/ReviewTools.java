@@ -81,15 +81,20 @@ public class ReviewTools implements McpToolSet {
     private SyncToolSpecification saveBrief() {
         return mcpTools.record("save_brief",
                 "Writes the morning brief on Home. Works only in a daily review. A second call replaces the lines. "
-                        + "When nothing is worth a line, do not call it.",
-                Map.of("lines", arrayOf("At most 5 lines, the most important first.",
-                        Map.of("text", string("One short sentence that is clear alone, at most 200 characters, like 'Home "
-                                        + "insurance ends on 8 January. The new price is £39 more, and I put both prices on the todo.' No links."),
+                        + "When nothing is worth a line, do not call it: no brief is a good result.",
+                Map.of("lines", arrayOf("At most 3 lines, the most important first.",
+                        Map.of("subject", string("What it is about, in at most 40 characters, clear alone: 'Home insurance renews'. "
+                                        + "No date and no full stop."),
+                                "detail", string("The one thing that the member needs to know, in at most 60 characters: '£39 more "
+                                        + "than last year, both prices inside'. Leave it out when the subject says enough. No links."),
+                                "date", date("The day when the member must act or be somewhere. The app shows it, so do not write "
+                                        + "it in the words. Today's date sends a notification, and no other date does. Leave it "
+                                        + "out to get the due date of the todo."),
                                 "member", string("The name of the one member that the line is for, for example a gift for "
                                         + "another member, or an event that only they see. Leave it out for the household."),
-                                "todoId", id("The todo that the line is about, if any."),
+                                "todoId", id("The todo that the line is about, if any. Home then shows the line in place of the todo."),
                                 "area", string("The key of the area that the line is about, like 'cars' or 'calendar', if any.")),
-                        "text")),
+                        "subject")),
                 List.of("lines"),
                 (household, args) -> briefs.save(household, args.as(Lines.class).lines()));
     }

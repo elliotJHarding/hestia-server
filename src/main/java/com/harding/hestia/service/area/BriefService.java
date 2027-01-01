@@ -4,6 +4,7 @@ import com.harding.hestia.dto.review.ReviewDtos.BriefLineInput;
 import com.harding.hestia.dto.review.ReviewDtos.BriefView;
 import com.harding.hestia.dto.review.ReviewDtos.LineView;
 import com.harding.hestia.entity.agent.UnattendedRun.Status;
+import com.harding.hestia.entity.area.Todo;
 import com.harding.hestia.entity.review.BriefLine;
 import com.harding.hestia.entity.review.DailyReview;
 import com.harding.hestia.entity.user.AppUser;
@@ -27,7 +28,10 @@ import static com.harding.hestia.service.area.Fields.required;
 @Service
 public class BriefService {
 
-    static final int MAX_LINES = 5;
+    static final int MAX_LINES = 3;
+    /** Both fit on a phone at a glance. The server refuses more, because the agent does not always keep to its guide. */
+    static final int SUBJECT_LENGTH = 40;
+    static final int DETAIL_LENGTH = 60;
 
     private final DailyReviewRepository reviews;
     private final TodoRepository todos;
@@ -66,14 +70,19 @@ public class BriefService {
     }
 
     private BriefLine lineOf(FamilyGroup household, BriefLineInput input) {
-        String text = required("text", input.text());
-        SafeText.requireNoLink("The brief", Stream.of(text));
+        String subject = required("subject", optional("subject", input.subject(), SUBJECT_LENGTH));
+        String detail = optional("detail", input.detail(), DETAIL_LENGTH);
+        SafeText.requireNoLink("The brief", Stream.of(subject, detail));
         AppUser member = households.memberNamed(household, input.member());
-        if (input.todoId() != null && todos.findByIdAndHousehold(input.todoId(), household).isEmpty()) {
-            throw new ItemNotFoundException("The household has no todo " + input.todoId() + ".");
-        }
-        return new BriefLine(text, member == null ? null : member.getId(), member == null ? null : Households.nameOf(member),
+        Todo todo = input.todoId() == null ? null : todoOf(household, input.todoId());
+        LocalDate date = input.date() == null && todo != null ? todo.getDueOn() : input.date();
+        return new BriefLine(subject, detail, date, member == null ? null : member.getId(), member == null ? null : Households.nameOf(member),
                 input.todoId(), areaOf(household, input));
+    }
+
+    private Todo todoOf(FamilyGroup household, UUID id) {
+        return todos.findByIdAndHousehold(id, household)
+                .orElseThrow(() -> new ItemNotFoundException("The household has no todo " + id + "."));
     }
 
     private String areaOf(FamilyGroup household, BriefLineInput input) {
