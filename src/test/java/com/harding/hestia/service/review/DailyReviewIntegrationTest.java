@@ -163,14 +163,17 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
         alexsCalendarHas("Anniversary dinner", 1);
         UUID todo = aTodo("Pay the parking fine", TODAY.plusDays(1));
         duringTheReview(() -> tools.call("save_brief", Map.of("lines", List.of(
-                Map.of("text", "The parking fine is due tomorrow.", "todoId", todo.toString()),
-                Map.of("text", "Your anniversary dinner is tomorrow.", "member", "Alex", "area", "calendar")))));
+                Map.of("subject", "Parking fine", "detail", "It doubles after tomorrow", "todoId", todo.toString(), "date", TODAY.toString()),
+                Map.of("subject", "Anniversary dinner", "member", "Alex", "area", "calendar", "date", TODAY.toString())))));
 
         morningPasses();
 
         assertThat(taskSent()).contains("[Hestia guide: daily-review]", "\"title\":\"Anniversary dinner\"", "\"seenBy\":[\"Alex\"]",
                 "\"title\":\"Pay the parking fine\"", "\"mention\":\"TOMORROW\"");
         mockMvc.perform(authenticatedGet("/brief", alex)).andExpect(jsonPath("$.lines", hasSize(2)))
+                .andExpect(jsonPath("$.lines[0].subject").value("Parking fine"))
+                .andExpect(jsonPath("$.lines[0].detail").value("It doubles after tomorrow"))
+                .andExpect(jsonPath("$.lines[0].date").value(TODAY.toString()))
                 .andExpect(jsonPath("$.lines[0].todoId").value(todo.toString()))
                 .andExpect(jsonPath("$.lines[1].onlyYou").value(true));
         mockMvc.perform(authenticatedGet("/brief", sam)).andExpect(jsonPath("$.lines", hasSize(1)));
@@ -180,6 +183,21 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
         mockMvc.perform(authenticatedPost("/brief/close", alex)).andExpect(status().isNoContent());
         mockMvc.perform(authenticatedGet("/brief", alex)).andExpect(jsonPath("$.lines", hasSize(0)));
         mockMvc.perform(authenticatedGet("/brief", sam)).andExpect(jsonPath("$.lines", hasSize(1)));
+    }
+
+    @Test
+    void aLineAboutAnotherDayWaitsOnHomeWithoutANotification() throws Exception {
+        UUID todo = aTodo("Pay the parking fine", TODAY.plusDays(1));
+        duringTheReview(() -> tools.call("save_brief", Map.of("lines", List.of(
+                Map.of("subject", "Parking fine", "todoId", todo.toString()),
+                Map.of("subject", "Car insurance unclear", "area", "cars")))));
+
+        morningPasses();
+
+        mockMvc.perform(authenticatedGet("/brief", alex)).andExpect(jsonPath("$.lines", hasSize(2)))
+                .andExpect(jsonPath("$.lines[0].date").value(TODAY.plusDays(1).toString()))
+                .andExpect(jsonPath("$.lines[1].date").isEmpty());
+        verify(pushSender, never()).send(any(), any());
     }
 
     @Test
@@ -222,7 +240,7 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
         triages.save(night);
         todos.addFromAgent(household.getUuid(), new AgentTodoInput("Pay the parking fine", null, TodoKind.FINE, TODAY.plusDays(1),
                 null, null, null, null, null, alex.getId() + ":m1", null));
-        duringTheReview(() -> tools.call("save_brief", Map.of("lines", List.of(Map.of("text", "The parking fine is due tomorrow.")))));
+        duringTheReview(() -> tools.call("save_brief", Map.of("lines", List.of(Map.of("subject", "Parking fine", "date", TODAY.toString())))));
         assertThat(dailyReviews.isBriefComing(household, MORNING)).isTrue();
 
         morningPasses();
@@ -258,13 +276,17 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
     }
 
     @Test
-    void onlyARunningReviewWritesABriefAndOnlyWithFiveLines() {
-        Map<String, Object> line = Map.of("text", "The parking fine is due tomorrow.");
+    void onlyARunningReviewWritesABriefAndOnlyAShortOne() {
+        Map<String, Object> line = Map.of("subject", "Parking fine");
         assertThat(refusal("save_brief", Map.of("lines", List.of(line)))).startsWith("Only a daily review writes the brief");
 
         reviews.save(new DailyReview(household, TODAY, "{}", Instant.now()));
 
-        assertThat(refusal("save_brief", Map.of("lines", List.of(line, line, line, line, line, line)))).contains("The limit is 5");
+        assertThat(refusal("save_brief", Map.of("lines", List.of(line, line, line, line)))).contains("The limit is 3");
+        assertThat(refusal("save_brief", Map.of("lines", List.of(Map.of("subject", "x".repeat(41))))))
+                .isEqualTo("subject has 41 characters. The limit is 40.");
+        assertThat(refusal("save_brief", Map.of("lines", List.of(Map.of("subject", "Parking fine", "detail", "x".repeat(61))))))
+                .isEqualTo("detail has 61 characters. The limit is 60.");
     }
 
     // --- patterns
@@ -319,7 +341,7 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
         String id = aReminderForSam("cars.fiat-insurance", TODAY).get("id").asText();
         LocalDate nextYear = TODAY.plusYears(1);
         duringTheReview(() -> {
-            tools.call("save_brief", Map.of("lines", List.of(Map.of("text", "Pay your mum for the car insurance.", "member", "Sam"))));
+            tools.call("save_brief", Map.of("lines", List.of(Map.of("subject", "Pay your mum", "member", "Sam", "date", TODAY.toString()))));
             tools.call("close_follow_up", Map.of("id", id, "result", "Reminded Sam.", "nextLookOn", nextYear.toString()));
         });
 

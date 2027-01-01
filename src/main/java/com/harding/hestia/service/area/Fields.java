@@ -30,7 +30,11 @@ final class Fields {
     }
 
     static String optional(String field, String value) {
-        return withMaxLength(field, value, TEXT_LENGTH);
+        return optional(field, value, TEXT_LENGTH);
+    }
+
+    static String optional(String field, String value, int max) {
+        return withMaxLength(field, value, max);
     }
 
     static String requiredLong(String field, String value) {

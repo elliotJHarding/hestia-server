@@ -172,14 +172,17 @@ public class DailyReviewService {
                 + guides.forTask(TASK.formatted(run.getAgenda()), "daily-review"));
     }
 
-    /** One notification for each member who has lines. It takes the night's todos from their email with it. */
+    /**
+     * One notification for each member who has lines about today. It takes the night's todos from their email with it.
+     * A line about another day waits on Home.
+     */
     private void notifyMembers(LocalDate today) {
         for (DailyReview review : reviews.findAllByNotificationDueTrue()) {
             if (review.getStatus() == Status.DONE && review.getDay().equals(today)) {
                 for (AppUser member : members.findAllByFamilyGroup(review.getHousehold())) {
-                    int lines = review.briefFor(member).size();
-                    if (lines > 0) {
-                        notifications.brief(member, lines, mailTodosToTell.take(member));
+                    int forToday = (int) review.briefFor(member).stream().filter(line -> line.isAbout(today)).count();
+                    if (forToday > 0) {
+                        notifications.brief(member, forToday, mailTodosToTell.take(member));
                     }
                 }
             }
