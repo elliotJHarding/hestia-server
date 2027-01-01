@@ -1,19 +1,27 @@
 package com.harding.hestia.service.area;
 
+import com.harding.hestia.dto.area.AreaDtos.BookingStatus;
 import com.harding.hestia.dto.area.AreaDtos.CarStatuses;
 import com.harding.hestia.dto.area.AreaDtos.StatusView;
 import com.harding.hestia.dto.area.AreaDtos.StatusView.State;
 import com.harding.hestia.dto.area.AreaDtos.StatusView.Tone;
+import com.harding.hestia.dto.area.AreaDtos.TripStatuses;
 import com.harding.hestia.entity.area.Bill;
 import com.harding.hestia.entity.area.BillKind;
+import com.harding.hestia.entity.area.BookingKind;
+import com.harding.hestia.entity.area.BookingState;
 import com.harding.hestia.entity.area.HouseItem;
 import com.harding.hestia.entity.area.HouseItemKind;
 import com.harding.hestia.entity.area.InsurancePolicy;
 import com.harding.hestia.entity.area.PolicyStatus;
+import com.harding.hestia.entity.area.Trip;
+import com.harding.hestia.entity.area.TripBooking;
 import com.harding.hestia.entity.area.Vehicle;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The one rule for the state of a dated fact: a car's road tax, MOT and service, a policy's renewal, a house
@@ -35,6 +43,9 @@ public final class Statuses {
      */
     static final int MORTGAGE_LEAD_DAYS = 180;
     static final int RENT_LEAD_DAYS = 60;
+
+    /** Places to stay fill up and prices go up long before a trip, so what is still to book shows about half a year before. */
+    static final int TRIP_LEAD_DAYS = 180;
 
     private Statuses() {
     }
@@ -105,6 +116,32 @@ public final class Statuses {
     public static StatusView ofBill(Bill bill, boolean unpaid, LocalDate today) {
         StatusView byDate = ofDate(bill.getContractEndsOn(), today, leadDays(bill.getKind()));
         return unpaid ? new StatusView(State.PAYMENT_FAILED, Tone.PROBLEM, byDate.date(), byDate.days()) : byDate;
+    }
+
+    /** What is sorted for a trip. Nothing matters any more once it is over. */
+    public static TripStatuses ofTrip(Trip trip, LocalDate today) {
+        return new TripStatuses(booking(trip, BookingKind.TRAVEL, today), booking(trip, BookingKind.STAY, today),
+                booking(trip, BookingKind.CAR, today), booking(trip, BookingKind.ACTIVITY, today));
+    }
+
+    /** One thing that is still to book outweighs what is booked. */
+    private static BookingStatus booking(Trip trip, BookingKind kind, LocalDate today) {
+        Set<BookingState> states = trip.getBookings().stream()
+                .filter(booking -> booking.kind() == kind)
+                .map(TripBooking::state)
+                .collect(Collectors.toSet());
+        if (states.contains(BookingState.TO_BOOK)) {
+            return new BookingStatus(BookingState.TO_BOOK, isComingUp(trip, today) ? Tone.SOON : Tone.UNKNOWN);
+        }
+        if (states.contains(BookingState.BOOKED)) {
+            return new BookingStatus(BookingState.BOOKED, Tone.OK);
+        }
+        return states.isEmpty() ? new BookingStatus(null, Tone.UNKNOWN) : new BookingStatus(BookingState.NOT_NEEDED, Tone.OK);
+    }
+
+    private static boolean isComingUp(Trip trip, LocalDate today) {
+        LocalDate lastDay = trip.getEndsOn() == null ? trip.getStartsOn() : trip.getEndsOn();
+        return lastDay != null && !lastDay.isBefore(today) && !trip.getStartsOn().isAfter(today.plusDays(TRIP_LEAD_DAYS));
     }
 
     /** How long before its contract ends a bill needs a member. */

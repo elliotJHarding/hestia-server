@@ -19,6 +19,7 @@ import com.harding.hestia.repository.InsurancePolicyRepository;
 import com.harding.hestia.repository.MeterReadingRepository;
 import com.harding.hestia.repository.QuestionRepository;
 import com.harding.hestia.repository.TodoRepository;
+import com.harding.hestia.repository.TripRepository;
 import com.harding.hestia.repository.VehicleRepository;
 import com.harding.hestia.service.agent.AgentTokenService;
 import com.harding.hestia.service.area.Actor;
@@ -63,6 +64,8 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
     private VehicleService vehicles;
     @Autowired
     private InsurancePolicyRepository policyRepository;
+    @Autowired
+    private TripRepository tripRepository;
     @Autowired
     private CustomAreaRepository areaRepository;
     @Autowired
@@ -115,11 +118,28 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
         houseRepository.findByHousehold(household).ifPresent(houseRepository::delete);
         policyRepository.deleteAll(policyRepository.findAllByHousehold(household));
         vehicleRepository.deleteAll(vehicleRepository.findAllByHouseholdOrderByName(household));
+        tripRepository.deleteAll(tripRepository.findAllByHousehold(household));
         areaRepository.deleteAll(areaRepository.findAllByHouseholdOrderByName(household));
         agentTokenRepository.deleteAll(agentTokenRepository.findAllByHouseholdOrderByCreatedAt(household));
         conversations.deleteAll(conversations.findAllByOwnerOrderByUpdatedAtDesc(alex));
         appUserRepository.delete(alex);
         familyGroupRepository.delete(household);
+    }
+
+    @Test
+    void theAgentSavesATripAndLinksATodoToIt() {
+        LocalDate start = LocalDate.now().plusDays(30);
+        JsonNode trip = agent.call("save_trip", Map.of("name", "Forest week", "startsOn", start.toString(),
+                "endsOn", start.plusDays(4).toString(), "datesSource", "CALENDAR", "datesBasis", "Leave calendar",
+                "bookings", List.of(Map.of("kind", "STAY", "state", "BOOKED", "name", "Lodge", "provider", "Forest Lodges"))));
+
+        agent.call("add_todo", Map.of("title", "Book archery", "kind", "OTHER", "tripId", trip.get("id").asText()));
+
+        JsonNode listed = agent.call("list_trips", Map.of()).get(0);
+        assertThat(listed.get("datesSource").asText()).isEqualTo("CALENDAR");
+        assertThat(listed.at("/statuses/stay/state").asText()).isEqualTo("BOOKED");
+        assertThat(agent.call("list_todos", Map.of()).get(0).get("tripId")).isEqualTo(listed.get("id"));
+        assertThat(agent.call("list_missing_logos", Map.of()).toString()).contains("Forest Lodges");
     }
 
     @Test
@@ -227,7 +247,7 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
         assertThat(agent.call("add_todo", unpaid).get("closedBecause").asText()).isEqualTo("DONE");
         assertThat(agent.call("list_insurance_policies", Map.of()).at("/0/state/state").asText()).isEqualTo("OK");
         String membersTodo = todos.add(household.getUuid(), new TodoInput("Call Aviva", null, null, null, null,
-                null, null, null, null), Actor.member(alex)).id().toString();
+                null, null, null, null, null), Actor.member(alex)).id().toString();
         assertThat(agent.callTool("close_todo", Map.of("id", membersTodo, "basis", "an email")).isError()).isTrue();
     }
 
@@ -270,7 +290,7 @@ class McpAreaToolsIntegrationTest extends BaseControllerTest {
     }
 
     private String addMembersTodo(String title) {
-        return todos.add(household.getUuid(), new TodoInput(title, null, null, null, null, null, null, null, null),
+        return todos.add(household.getUuid(), new TodoInput(title, null, null, null, null, null, null, null, null, null),
                 Actor.member(alex)).id().toString();
     }
 

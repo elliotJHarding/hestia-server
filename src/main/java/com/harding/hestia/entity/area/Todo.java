@@ -9,7 +9,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * One thing that a household member must do. It can name the one car, policy, house item or bill that it is about.
+ * One thing that a household member must do. It can name the one car, policy, house item, bill or trip that it is about.
  * A closed todo stays stored, so that the agent or a rule does not make the same todo again.
  */
 @Entity
@@ -54,6 +54,8 @@ public class Todo {
     private HouseItem houseItem;
     @ManyToOne
     private Bill bill;
+    @ManyToOne
+    private Trip trip;
     /** The member who does it. Null for anyone. */
     @ManyToOne
     private AppUser assignee;
@@ -131,6 +133,8 @@ public class Todo {
     public void setHouseItem(HouseItem houseItem) { this.houseItem = houseItem; }
     public Bill getBill() { return bill; }
     public void setBill(Bill bill) { this.bill = bill; }
+    public Trip getTrip() { return trip; }
+    public void setTrip(Trip trip) { this.trip = trip; }
     public AppUser getAssignee() { return assignee; }
     public void setAssignee(AppUser assignee) { this.assignee = assignee; }
     public TodoOrigin getOrigin() { return origin; }

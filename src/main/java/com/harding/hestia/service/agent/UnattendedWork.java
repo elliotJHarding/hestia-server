@@ -34,7 +34,8 @@ public class UnattendedWork {
     private static final String SAY_IT_INSTEAD = "No member is here to ask for this. Say it in your summary instead.";
 
     /** A change to the household's structure. */
-    private static final Set<String> MEMBER_STARTED = Set.of("create_area", "update_area", "set_area_blocks");
+    private static final Set<String> MEMBER_STARTED = Set.of("create_area", "update_area", "set_area_blocks",
+            "save_area_picture");
     /**
      * An answer to a question becomes a fact, so an email must not choose what Hestia asks. Nor must an email write
      * on a member's own todo.

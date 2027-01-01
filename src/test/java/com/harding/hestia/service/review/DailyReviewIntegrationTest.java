@@ -221,7 +221,7 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
         night.done("Added a todo.", Instant.now());
         triages.save(night);
         todos.addFromAgent(household.getUuid(), new AgentTodoInput("Pay the parking fine", null, TodoKind.FINE, TODAY.plusDays(1),
-                null, null, null, null, null, alex.getId() + ":m1", null));
+                null, null, null, null, null, null, alex.getId() + ":m1", null));
         duringTheReview(() -> tools.call("save_brief", Map.of("lines", List.of(Map.of("text", "The parking fine is due tomorrow.")))));
         assertThat(dailyReviews.isBriefComing(household, MORNING)).isTrue();
 
@@ -404,12 +404,12 @@ class DailyReviewIntegrationTest extends BaseControllerTest {
 
     private UUID aTodo(String title, LocalDate dueOn) {
         return todos.addFromAgent(household.getUuid(),
-                new AgentTodoInput(title, null, TodoKind.OTHER, dueOn, null, null, null, null, null, null, null)).id();
+                new AgentTodoInput(title, null, TodoKind.OTHER, dueOn, null, null, null, null, null, null, null, null)).id();
     }
 
     private void turnDown(String title) {
         UUID fromAnEmail = todos.addFromAgent(household.getUuid(), new AgentTodoInput(title, null, TodoKind.OTHER, null, null,
-                null, null, null, null, "email of " + title, "Newsletter email")).id();
+                null, null, null, null, null, "email of " + title, "Newsletter email")).id();
         todos.remove(household.getUuid(), fromAnEmail, Actor.member(sam));
     }
 

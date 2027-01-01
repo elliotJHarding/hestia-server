@@ -4,6 +4,7 @@ import com.harding.hestia.entity.area.DateSource;
 
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Decides the source and the basis of an area fact after a save: a date, or a help phone number.
@@ -26,6 +27,12 @@ final class DateSources {
      */
     static <T> DateSource after(String field, T stored, DateSource storedSource, T saved, DateSource given,
                                 Actor actor) {
+        return after(field, stored, storedSource, saved, given, AGENT_SOURCES, actor);
+    }
+
+    /** As above, for a fact that the agent can find in other places too, such as a calendar. */
+    static <T> DateSource after(String field, T stored, DateSource storedSource, T saved, DateSource given,
+                                Set<DateSource> agentSources, Actor actor) {
         if (saved == null) {
             if (actor.isAgent() && stored != null && KEPT_FROM_AGENT.contains(storedSource)) {
                 throw keptFromAgent(field, storedSource);
@@ -42,8 +49,9 @@ final class DateSources {
         if (stored != null && KEPT_FROM_AGENT.contains(storedSource)) {
             throw keptFromAgent(field, storedSource);
         }
-        if (given != null && !AGENT_SOURCES.contains(given)) {
-            throw new IllegalArgumentException(field + "Source must be EMAIL or ESTIMATED.");
+        if (given != null && !agentSources.contains(given)) {
+            throw new IllegalArgumentException(field + "Source must be "
+                    + agentSources.stream().map(Enum::name).collect(Collectors.joining(" or ")) + ".");
         }
         return given == null ? DateSource.EMAIL : given;
     }

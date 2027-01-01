@@ -77,6 +77,7 @@ public class TodoTools implements McpToolSet {
                         entry("houseItemId", id("The house item it is about, from list_house_items.")),
                         entry("billId", id("The bill it is about, from list_bills. For a failed bill payment "
                                 + "or a meter reading request, give the bill.")),
+                        entry("tripId", id("The trip it is about, from list_trips.")),
                         entry("sourceEmailId", string("The id of the email that shows the need, from search_mail.")),
                         entry("basis", string("The sender and day of the email, like 'Aviva Zero email, 22 Jul 2026'."))),
                 List.of("title", "kind"),

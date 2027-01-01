@@ -37,8 +37,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * The OpenClaw plugin's side of Hestia: guides for the prompt, the Street View photo of the house, and the car and
- * house pictures that the agent draws.
+ * The OpenClaw plugin's side of Hestia: guides for the prompt, the Street View photo of the house, and the car,
+ * trip and house pictures that the agent draws.
  */
 class AgentApiIntegrationTest extends AreaControllerTestBase {
 
@@ -103,6 +103,30 @@ class AgentApiIntegrationTest extends AreaControllerTestBase {
         attach(golf, "not a picture".getBytes()).andExpect(status().isBadRequest());
         attach(ollysCar, png(100, 40)).andExpect(status().isNotFound());
         getAs(olly, "/vehicles/" + ollysCar + "/picture").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aDrawingOfATripsPlaceShowsOnTheTrip() throws Exception {
+        String lakes = created(alex, "/trips", Map.of("name", "The Lakes"));
+
+        mockMvc.perform(put("/agent/trips/" + lakes + "/picture").header(HttpHeaders.AUTHORIZATION, "Bearer " + mainToken)
+                .contentType(MediaType.IMAGE_PNG).content(png(1536, 1024))).andExpect(status().isNoContent());
+
+        getAs(sam, "/trips").andExpect(jsonPath("$[0].pictureMadeAt").isNotEmpty());
+        getAs(sam, "/trips/" + lakes + "/picture").andExpect(content().contentType(MediaType.IMAGE_PNG));
+        getAs(olly, "/trips/" + lakes + "/picture").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void onlyATripWithAnotherPlaceAsksTheAgentForADrawing() throws Exception {
+        String trip = created(alex, "/trips", Map.of("name", "Weekend away"));
+        verify(chatService, never()).startTask(any(), eq(ChatTask.TRIP_PICTURE), any(), any(), any());
+
+        putAs(alex, "/trips/" + trip, Map.of("name", "Weekend away", "place", "Whitby"));
+        putAs(alex, "/trips/" + trip, Map.of("name", "Whitby weekend", "place", "Whitby"));
+
+        verify(chatService, times(1)).startTask(any(), eq(ChatTask.TRIP_PICTURE), eq("Draw a picture of Whitby."),
+                argThat(brief -> brief.contains(trip) && brief.contains("[Hestia guide: trip-picture]")), any());
     }
 
     @Test

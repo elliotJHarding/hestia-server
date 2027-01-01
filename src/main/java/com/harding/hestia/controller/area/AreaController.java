@@ -7,10 +7,14 @@ import com.harding.hestia.service.area.CustomAreaService;
 import com.harding.hestia.service.area.UpcomingDatesService;
 import com.harding.hestia.service.calendar.HouseholdCalendar;
 import com.harding.hestia.service.calendar.HouseholdCalendarService;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -53,6 +57,14 @@ public class AreaController {
     @GetMapping("/custom/{key}")
     CustomAreaView customArea(@AuthenticationPrincipal AppUser member, @PathVariable String key) {
         return areas.get(MemberHousehold.of(member), key);
+    }
+
+    /** A picture never changes: another one has another id. */
+    @GetMapping(value = "/pictures/{id}", produces = MediaType.IMAGE_JPEG_VALUE)
+    ResponseEntity<byte[]> picture(@AuthenticationPrincipal AppUser member, @PathVariable UUID id) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePrivate().immutable())
+                .body(areas.pictureJpeg(MemberHousehold.of(member), id));
     }
 
     @DeleteMapping("/custom/{key}")

@@ -6,14 +6,19 @@ import com.harding.hestia.entity.area.House;
 import com.harding.hestia.entity.area.HouseItem;
 import com.harding.hestia.entity.area.HouseItemKind;
 import com.harding.hestia.entity.area.InsurancePolicy;
+import com.harding.hestia.entity.area.Block.RowItem;
+import com.harding.hestia.entity.area.Block.Rows;
 import com.harding.hestia.entity.area.Logo;
+import com.harding.hestia.entity.area.TripBooking;
 import com.harding.hestia.entity.area.Vehicle;
 import com.harding.hestia.entity.user.FamilyGroup;
 import com.harding.hestia.repository.BillRepository;
+import com.harding.hestia.repository.CustomAreaRepository;
 import com.harding.hestia.repository.HouseItemRepository;
 import com.harding.hestia.repository.HouseRepository;
 import com.harding.hestia.repository.InsurancePolicyRepository;
 import com.harding.hestia.repository.LogoRepository;
+import com.harding.hestia.repository.TripRepository;
 import com.harding.hestia.repository.VehicleRepository;
 import com.harding.hestia.service.logo.LogoClient;
 import com.harding.hestia.service.logo.WebsiteDomain;
@@ -50,12 +55,15 @@ public class LogoService {
     private final VehicleRepository vehicleRepository;
     private final HouseRepository houseRepository;
     private final HouseItemRepository houseItemRepository;
+    private final TripRepository tripRepository;
+    private final CustomAreaRepository areaRepository;
     private final Households households;
     private final LogoClient logoClient;
 
     public LogoService(LogoRepository logoRepository, BillRepository billRepository,
                        InsurancePolicyRepository policyRepository, VehicleRepository vehicleRepository,
                        HouseRepository houseRepository, HouseItemRepository houseItemRepository,
+                       TripRepository tripRepository, CustomAreaRepository areaRepository,
                        Households households, LogoClient logoClient) {
         this.logoRepository = logoRepository;
         this.billRepository = billRepository;
@@ -63,6 +71,8 @@ public class LogoService {
         this.vehicleRepository = vehicleRepository;
         this.houseRepository = houseRepository;
         this.houseItemRepository = houseItemRepository;
+        this.tripRepository = tripRepository;
+        this.areaRepository = areaRepository;
         this.households = households;
         this.logoClient = logoClient;
     }
@@ -80,8 +90,8 @@ public class LogoService {
     }
 
     /**
-     * The names on the household's rows that no logo matches: providers, finance lenders, the council, and the make
-     * and model of each appliance.
+     * The names on the household's rows that no logo matches: the providers of bills, policies, bookings and rows in
+     * agent-made areas, finance lenders, the council, and the make and model of each appliance.
      */
     @Transactional(readOnly = true)
     public List<String> namesWithoutLogo(UUID householdId) {
@@ -136,7 +146,15 @@ public class LogoService {
                         houseRepository.findByHousehold(household).stream().map(House::getCouncil),
                         houseItemRepository.findAllByHousehold(household).stream()
                                 .filter(item -> item.getKind() == HouseItemKind.APPLIANCE)
-                                .map(HouseItem::getDetail))
+                                .map(HouseItem::getDetail),
+                        tripRepository.findAllByHousehold(household).stream()
+                                .flatMap(trip -> trip.getBookings().stream())
+                                .map(TripBooking::provider),
+                        areaRepository.findAllByHouseholdOrderByName(household).stream()
+                                .flatMap(area -> area.getBlocks().stream())
+                                .filter(Rows.class::isInstance)
+                                .flatMap(rows -> ((Rows) rows).items().stream())
+                                .map(RowItem::provider))
                 .flatMap(names -> names)
                 .filter(Objects::nonNull);
     }

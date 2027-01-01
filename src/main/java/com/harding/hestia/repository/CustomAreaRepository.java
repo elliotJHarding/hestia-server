@@ -14,5 +14,8 @@ public interface CustomAreaRepository extends ListCrudRepository<CustomArea, UUI
 
     Optional<CustomArea> findByHouseholdAndKey(FamilyGroup household, String key);
 
+    /** In every household. */
+    List<CustomArea> findAllByKey(String key);
+
     boolean existsByHouseholdAndKey(FamilyGroup household, String key);
 }

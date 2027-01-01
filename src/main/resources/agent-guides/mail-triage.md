@@ -10,7 +10,7 @@ Ask these questions about each message:
 - **Must a member do something?** Reply, book, pay, sign, renew, return, collect, bring or attend.
 - **Does something happen on a day that the household must plan for?** An appointment, a school event or closure, a visit from an engineer, a trip, an invitation, a change or a cancellation.
 - **Did a fact change that Hestia keeps?** A renewal, a price, a date, a booking, a completed service or test.
-- **Does it show a fact that Hestia does not have yet?** A receipt or a charge for something that repeats, such as a mobile plan or a subscription, is a bill.
+- **Does it show a fact that Hestia does not have yet?** A receipt or a charge for something that repeats, such as a mobile plan or a subscription, is a bill. A booking for a hotel, a flight or a hire car is part of a trip.
 - **Did a payment fail?** This always matters, for any service that a member pays for, also when it is not a household bill.
 - **Does it settle an open todo?** A payment confirmation, a booking, a reply.
 
@@ -23,7 +23,7 @@ Leave the content of a member's work and private matters alone. A day that the m
 1. Choose from the senders and subjects. Read each message that can matter. When a subject from a person, a school, a doctor or a service the household uses is not clear, read it.
    When the text only points to a PDF attachment, such as a letter, a certificate or a bill, read that too with `hestia__read_attachment`. It counts as one read.
 2. Call `hestia__list_todos` before you add or close a todo.
-3. When an area holds the fact, save it there. Read the area's guide first, and list what the area already holds.
+3. When an area holds the fact, save it there. Read the area's guide first, and list what the area already holds. A booking for a night away, or a change to one, belongs to a trip: add it with `hestia__save_trip`, also when the trip is in a calendar already.
 4. When something happens at a known day or time, and a member confirmed or arranged it, add it to the calendar. Examples: a booked appointment, an engineer's visit, a school event. Read the guide `calendar` first, and give the message's id as `sourceEmailId`. When a newer message moves or cancels it, change that event. When you are not sure which calendar fits, or no calendar can be edited, add a todo with the day instead.
    Look at the days that the message names with `hestia__get_calendar_events`, also when the event is there already. If something else is on that day, such as another plan, a birthday or an anniversary, name both in your summary. When the message names a day but no time, and the calendar does not have it, name the day in your summary.
 5. When a member must do or remember something, add a todo with the day as `dueOn`. Use the kind OTHER when no other kind fits. Put the time, the place and what to bring in `notes`. `dueOn` is the last day to act, for example the reply or booking deadline. An invitation that nobody answered yet is a todo, not an event. Always give the message's id as `sourceEmailId`.

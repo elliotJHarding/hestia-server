@@ -24,7 +24,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -112,6 +114,44 @@ class AreaControllerIntegrationTest extends AreaControllerTestBase {
     }
 
     @Test
+    void aNewAreaLeadsWithWhatComesNextAndItsDatesComeUp() throws Exception {
+        LocalDate start = TODAY.plusDays(10);
+        agentMakesPets(
+                new Lead(null, "Foundations start", null, start, null, "8:00", "Keep the drive clear.",
+                        List.of(new Figure("Quote", "£38,000"))),
+                new Stages(null, null, List.of(
+                        new Stage("Plans approved", TODAY.minusDays(30), TODAY.minusDays(20), true),
+                        new Stage("Foundations", start, TODAY.plusDays(21), false),
+                        new Stage("Walls and roof", TODAY.plusDays(24), TODAY.plusDays(60), false))),
+                new Rows(null, null, List.of(new RowItem("Kennels", "Drop off before 10:00", "Example Kennels", AreaIcon.PAW,
+                        null, "£320", TODAY.plusDays(12), TODAY.plusDays(14), "01234 567890", null))));
+
+        getAs(alex, "/areas/custom/pets")
+                .andExpect(jsonPath("$.blocks[*].type").value(contains("lead", "stages", "rows")))
+                .andExpect(jsonPath("$.blocks[0].figures[0].value").value("£38,000"))
+                .andExpect(jsonPath("$.blocks[2].items[0].provider").value("Example Kennels"));
+        getAs(alex, "/areas/upcoming?days=90")
+                .andExpect(jsonPath("$[*].title").value(contains("Foundations", "Kennels", "Walls and roof")))
+                .andExpect(jsonPath("$[0].endsOn").value(TODAY.plusDays(21).toString()));
+    }
+
+    @Test
+    void anAreaShowsOnlyTodosAndPicturesOfItsOwnHousehold() throws Exception {
+        UUID ollysTodo = UUID.fromString(created(olly, "/todos", Map.of("title", "Olly's own")));
+        UUID samsTodo = UUID.fromString(created(sam, "/todos", Map.of("title", "Order flea treatment")));
+        agentMakesPets(new Todos(null, null, List.of(samsTodo)));
+        UUID photo = customAreas.savePicture(household(), "pets", new byte[]{1, 2, 3}).getId();
+
+        setPetsBlocks(new Lead(null, "Booster jab", photo, null, null, null, null, null));
+
+        getAs(sam, "/areas/pictures/" + photo).andExpect(status().isOk());
+        getAs(olly, "/areas/pictures/" + photo).andExpect(status().isNotFound());
+        assertThatThrownBy(() -> setPetsBlocks(new Todos(null, null, List.of(ollysTodo)))).hasMessageContaining("no todo");
+        assertThatThrownBy(() -> setPetsBlocks(new Lead(null, "Jab", UUID.randomUUID(), null, null, null, null, null)))
+                .hasMessageContaining("save_area_picture");
+    }
+
+    @Test
     void aMemberDeletesAnAgentMadeArea() throws Exception {
         agentMakesPets();
 
@@ -141,8 +181,16 @@ class AreaControllerIntegrationTest extends AreaControllerTestBase {
         getAs(loner, "/vehicles").andExpect(status().isConflict());
     }
 
+    private UUID household() {
+        return alex.getFamilyGroup().getUuid();
+    }
+
+    private void setPetsBlocks(Block... blocks) {
+        customAreas.setBlocks(household(), "pets", List.of(blocks), Actor.AGENT);
+    }
+
     private JsonNode agentMakesPets(Block... blocks) {
-        return objectMapper.valueToTree(customAreas.create(alex.getFamilyGroup().getUuid(),
+        return objectMapper.valueToTree(customAreas.create(household(),
                 new NewArea("pets", "Pets", AreaIcon.PAW, "Keep track of the pets.", List.of(blocks)), Actor.AGENT));
     }
 

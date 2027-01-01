@@ -6,6 +6,8 @@ public enum ChatTask {
     DISCOVERY,
     /** Draw a car's picture and attach it to the car. */
     CAR_PICTURE,
+    /** Draw the place that a trip goes to and attach the drawing to the trip. */
+    TRIP_PICTURE,
     /** Draw the house from its Street View photo and attach it to the house. */
     HOUSE_PICTURE,
     /** Dress up the house's drawing for an occasion and attach it as a look. */

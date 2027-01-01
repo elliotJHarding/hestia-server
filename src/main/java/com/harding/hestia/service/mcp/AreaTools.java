@@ -13,6 +13,7 @@ import com.harding.hestia.entity.area.Block;
 import com.harding.hestia.entity.area.PolicyKind;
 import com.harding.hestia.entity.area.PremiumFrequency;
 import com.harding.hestia.service.area.*;
+import com.harding.hestia.service.chat.ChatPictures;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import org.springframework.stereotype.Component;
 
@@ -28,7 +29,7 @@ import static java.util.Map.entry;
 
 /**
  * The area dashboard tools: Cars, Insurance, the areas that the agent makes, and the dates coming up
- * in all of them. House and Bills have their own tool sets. The record tools write at once with no approval. They cannot delete: members delete in the app.
+ * in all of them. House, Bills and Holidays have their own tool sets. The record tools write at once with no approval. They cannot delete: members delete in the app.
  */
 @Component
 public class AreaTools implements McpToolSet {
@@ -44,9 +45,11 @@ public class AreaTools implements McpToolSet {
     private final UpcomingDatesService upcomingDates;
     private final McpTools mcpTools;
     private final AgentGuides guides;
+    private final ChatPictures chatPictures;
 
     public AreaTools(VehicleService vehicles, InsurancePolicyService policies, CustomAreaService areas,
-                     UpcomingDatesService upcomingDates, McpTools mcpTools, AgentGuides guides) {
+                     UpcomingDatesService upcomingDates, McpTools mcpTools, AgentGuides guides, ChatPictures chatPictures) {
+        this.chatPictures = chatPictures;
         this.guides = guides;
         this.vehicles = vehicles;
         this.policies = policies;
@@ -88,8 +91,8 @@ public class AreaTools implements McpToolSet {
                         (household, args) -> areas.all(household)),
                 mcpTools.read("get_upcoming_dates",
                         "The dates coming up in every area, from today: MOTs, service and road tax dates, insurance "
-                                + "renewals, house checks and warranties, bill contract ends and price changes, and "
-                                + "the dates in the areas that you made.",
+                                + "renewals, house checks and warranties, bill contract ends and price changes, "
+                                + "trips, and the dates in the areas that you made.",
                         Map.of("days", integer("How many days from today, 1 to %d. Default: %d."
                                 .formatted(UpcomingDatesService.MAX_DAYS, DEFAULT_UPCOMING_DAYS))),
                         (household, args) -> upcomingDates.upcoming(household,
@@ -144,7 +147,15 @@ public class AreaTools implements McpToolSet {
                         Map.of("key", string("The area's key."), "blocks", blocksSchema()),
                         List.of("key", "blocks"),
                         (household, args) -> areas.setBlocks(household, args.string("key"),
-                                args.as(BlocksArgument.class, "key").blocks(), Actor.AGENT)));
+                                args.as(BlocksArgument.class, "key").blocks(), Actor.AGENT)),
+                mcpTools.record("save_area_picture",
+                        "Keeps a photo that a member sent in this chat with an area that you made, when the member wants it "
+                                + "there. Gives the pictureId for a lead block or a row. The whole household sees it.",
+                        Map.of("key", string("The area's key."),
+                                "chatPictureId", id("The picture's id, from the member's message.")),
+                        List.of("key", "chatPictureId"),
+                        (household, args) -> Map.of("pictureId", areas.savePicture(household, args.string("key"),
+                                chatPictures.jpegForAgent(household, args.uuid("chatPictureId"))).getId())));
     }
 
     private record BlocksArgument(List<Block> blocks) {
@@ -252,10 +263,38 @@ public class AreaTools implements McpToolSet {
         Map<String, Object> blockId = id("Leave out for a new block. Send it back to keep a block.");
         Map<String, Object> title = string("What the block is about. Optional. The app does not show it as a heading, so each item must be clear alone.");
         List<Map<String, Object>> blockTypes = List.of(
-                block("figures", "Key figures, like 'Monthly cost: £38'.", Map.of(
+                block("lead", "The one thing that a member must see first, large at the top. At most one, as the first block.", Map.of(
+                        "id", blockId, "title", string("What is next or matters most, like 'Booster jab'. Shows large. Required."),
+                        "pictureId", id("A member's photo, from save_area_picture. Optional."),
+                        "startsOn", date("Its day, or its first day. Optional."),
+                        "endsOn", date("Its last day, when it takes longer than a day. Optional."),
+                        "time", string("The time on startsOn, like '9:20'. Optional."),
+                        "text", string("One line that helps, like 'Bring the vaccination card.'. Optional."),
+                        "figures", figures("At most 3 key figures under it. Optional."))),
+                block("todos", "The household's todos that belong to this area, which members tick here or on Home.", Map.of(
+                        "id", blockId, "title", title,
+                        "todoIds", array("The ids from add_todo or list_todos. A closed todo does not show.", id("A todo's id.")))),
+                block("stages", "Steps that follow each other, like building work. The app marks the one that is now or next.", Map.of(
+                        "id", blockId, "title", title,
+                        "items", arrayOf("In order, at most 50.", Map.of(
+                                "text", string("The stage, like 'Foundations'."),
+                                "startsOn", date("Its first day. Optional."), "endsOn", date("Its last day. Optional."),
+                                "done", bool("True when it is finished.")), "text"))),
+                block("rows", "One row for each thing, person or service, with a logo, a photo or an icon.", Map.of(
                         "id", blockId, "title", title,
                         "items", arrayOf("At most 50.", Map.of(
-                                "label", string("The label."), "value", string("The value, as text.")), "label", "value"))),
+                                "text", string("What it is, like 'Kennels'. Clear alone."),
+                                "detail", string("A second line: what a member needs to know. Never where you found it. Optional."),
+                                "provider", string("The organisation, so that the row shows its logo. Optional."),
+                                "icon", iconSchema(),
+                                "pictureId", id("A member's photo, from save_area_picture. Optional."),
+                                "value", string("What shows large at the end, like '£320'. Optional."),
+                                "startsOn", date("Its day, or its first day. Optional. It shows in upcoming dates."),
+                                "endsOn", date("Its last day. Optional."),
+                                "phone", string("A number to call from the row, which a member gave or the household already has. Optional."),
+                                "todoId", id("The todo that it is about: the row opens it. Optional.")), "text"))),
+                block("figures", "Key figures, like 'Monthly cost: £38'.", Map.of(
+                        "id", blockId, "title", title, "items", figures("At most 50."))),
                 block("notes", "Free text.", Map.of(
                         "id", blockId, "title", title, "text", string("At most 2,000 characters."))),
                 block("list", "A list of things, each with an optional date.", Map.of(
@@ -281,6 +320,11 @@ public class AreaTools implements McpToolSet {
         return Map.of("type", "array", "maxItems", 12,
                 "description", "The dashboard, at most 12 blocks, in display order.",
                 "items", Map.of("oneOf", blockTypes));
+    }
+
+    private static Map<String, Object> figures(String description) {
+        return arrayOf(description, Map.of(
+                "label", string("The label."), "value", string("The value, as text.")), "label", "value");
     }
 
     private static Map<String, Object> block(String type, String description, Map<String, Object> properties) {

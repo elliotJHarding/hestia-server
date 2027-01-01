@@ -80,7 +80,7 @@ class DiscoveryControllerIntegrationTest extends BaseControllerTest {
 
         mockMvc.perform(authenticatedPost("/discovery", sam))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.steps[*].area").value(contains("cars", "insurance", "house", "bills")))
+                .andExpect(jsonPath("$.steps[*].area").value(contains("cars", "insurance", "house", "bills", "holidays")))
                 .andExpect(jsonPath("$.steps[0].name").value("Cars"))
                 .andExpect(jsonPath("$.steps[0].status").value("WORKING"))
                 .andExpect(jsonPath("$.steps[0].conversationId").exists())
@@ -180,7 +180,7 @@ class DiscoveryControllerIntegrationTest extends BaseControllerTest {
 
         mockMvc.perform(authenticatedGet("/discovery", sam))
                 .andExpect(jsonPath("$.inboxConnected").value(true))
-                .andExpect(jsonPath("$.steps.length()").value(4))
+                .andExpect(jsonPath("$.steps.length()").value(5))
                 .andExpect(jsonPath("$.lastRunAt").exists());
     }
 
