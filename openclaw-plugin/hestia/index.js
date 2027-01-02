@@ -10,7 +10,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 
-const MEDIA_DIR = "/home/node/.openclaw/media";
 const MAX_PICTURE_BYTES = 8_000_000;
 const PNG_MAGIC = "89504e470d0a1a0a";
 const GUIDE_TTL_MS = 5 * 60 * 1000;
@@ -57,11 +56,18 @@ async function problemOf(response) {
   return new Error(problem.detail ?? `Hestia answered ${response.status}.`);
 }
 
+/** Where OpenClaw keeps the pictures that it makes, on this computer: in Docker or not. */
+async function mediaDirOf(api) {
+  const dir = path.join(api.runtime.state.resolveStateDir(process.env), "media");
+  return fs.realpath(dir).catch(() => dir);
+}
+
 /** A PNG that the agent made, read only from OpenClaw's media folder. */
-async function readPicture(given) {
+async function readPicture(api, given) {
+  const mediaDir = await mediaDirOf(api);
   const real = await fs.realpath(path.resolve(String(given ?? "")));
-  if (!real.startsWith(MEDIA_DIR + path.sep)) {
-    throw new Error(`Give the path of a picture that image_generate made. It must be in ${MEDIA_DIR}.`);
+  if (!real.startsWith(mediaDir + path.sep)) {
+    throw new Error(`Give the path of a picture that image_generate made. It must be in ${mediaDir}.`);
   }
   const bytes = await fs.readFile(real);
   if (bytes.length > MAX_PICTURE_BYTES) throw new Error("The picture is larger than 8 MB.");
@@ -112,7 +118,7 @@ function attachPictureTool(api) {
       execute: async (_id, params) => {
         try {
           const target = pictureTargetOf(params);
-          const picture = await readPicture(params?.path);
+          const picture = await readPicture(api, params?.path);
           const { baseUrl, authorization } = hestiaOf(context.config ?? api.config);
           const response = await fetch(`${baseUrl}${target.url}`, {
             method: "PUT",

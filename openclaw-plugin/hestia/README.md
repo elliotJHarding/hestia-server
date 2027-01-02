@@ -6,7 +6,7 @@ the guidance. OpenClaw owns the capabilities, such as `image_generate`. This plu
 - `before_prompt_build`: puts Hestia's core guide (`GET /api/agent/guides/core`) in each prompt. It keeps a copy
   for 5 minutes, and keeps the last good copy when Hestia does not answer.
 - `hestia_attach_picture(path, vehicleId | tripId | house: true | look, lastDay)`: reads a PNG that `image_generate` made (only from
-  `/home/node/.openclaw/media`) and sends it to `PUT /api/agent/vehicles/{id}/picture`, or with `tripId` to
+  the `media` folder in OpenClaw's state folder) and sends it to `PUT /api/agent/vehicles/{id}/picture`, or with `tripId` to
   `PUT /api/agent/trips/{id}/picture`, or with `house: true` to
   `PUT /api/agent/house/picture`, or with `look` to `PUT /api/agent/house/look`. MCP cannot carry a file.
 - `hestia_street_view()`: gets the Street View photo of the house (`GET /api/agent/house/street-view`) and saves it
@@ -21,8 +21,9 @@ It uses the URL and the Authorization header of `mcp.servers.hestia` in the Open
 ## Install on the OpenClaw host
 
 ```sh
-# Copy this folder into the gateway's state volume, then:
-openclaw plugins install /home/node/.openclaw/plugins/hestia --link --force
+# Copy this folder into plugins/hestia in OpenClaw's state folder, then install it from there.
+# The state folder is /home/node/.openclaw in the Docker image, and normally ~/.openclaw without Docker.
+openclaw plugins install ~/.openclaw/plugins/hestia --link --force
 openclaw config set plugins.entries.hestia.hooks.allowConversationAccess true
 openclaw config set plugins.entries.hestia.hooks.allowPromptModification true
 # Chats may use Hestia's tools, the picture tools and image_generate only:

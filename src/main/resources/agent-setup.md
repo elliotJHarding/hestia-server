@@ -61,7 +61,7 @@ Hestia cannot see from the outside whether you did this. Say plainly to the pers
 
 ## 4. Add the Hestia plugin (optional)
 
-With it, you can draw the household's house and cars, and you get Hestia's guide in each chat. The source is in `openclaw-plugin/hestia` of https://github.com/elliotJHarding/hestia-server. Its README has the install steps. Let the person read it before you install it. It finds your drawings only in `/home/node/.openclaw/media`, the folder of the OpenClaw Docker image.
+With it, you can draw the household's house and cars, and you get Hestia's guide in each chat. The source is in `openclaw-plugin/hestia` of https://github.com/elliotJHarding/hestia-server. Its README has the install steps. Let the person read it before you install it. It works with and without Docker.
 
 ## 5. Open one address
 
