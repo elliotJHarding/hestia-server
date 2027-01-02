@@ -152,7 +152,7 @@ public class ChatService {
                 pendingReply.getId(),
                 conversation.a2aContextId(),
                 "hestia-msg-" + memberMessage.getId(),
-                likes + webAnswers.newToAgent(conversation)
+                likes + webAnswers.newToAgent(conversation) + webJobs.newsForAgent(conversation)
                         + (conversation.isUnknownToAgent() ? withChatContext(member, conversation, agentText) : agentText)
                         + aboutPictures + chatIdForJobs(conversation),
                 maxWait);

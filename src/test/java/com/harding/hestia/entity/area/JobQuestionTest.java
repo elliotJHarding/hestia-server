@@ -31,7 +31,7 @@ class JobQuestionTest {
     @Test
     void optionsBelongToTheKindsThatShowThem() {
         assertThatCode(question(Kind.SEVERAL_OF, COMPANIES, COMPANIES, "last time")::check).doesNotThrowAnyException();
-        assertRefused(question(Kind.ONE_OF, List.of(), List.of(), null), "needs 2 to 6 options");
+        assertRefused(question(Kind.ONE_OF, List.of(), List.of(), null), "needs 2 to 10 options");
         assertRefused(question(Kind.DATE, COMPANIES, List.of(), null), "takes no options");
         assertRefused(question(Kind.ONE_OF, COMPANIES, List.of("EDF"), "last time"), "not one of its options");
         assertRefused(question(Kind.ONE_OF, COMPANIES, COMPANIES, "last time"), "one suggested answer");

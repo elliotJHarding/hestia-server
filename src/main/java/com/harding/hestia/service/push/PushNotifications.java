@@ -87,8 +87,8 @@ public class PushNotifications {
     }
 
     /** The member asked for the job, so this also comes in the night. */
-    public void webJobNeedsMember(WebJob job) {
-        String words = "Hestia needs your help to finish this";
+    /** words are Hestia's own, and never a website's. */
+    public void webJobNeedsMember(WebJob job, String words) {
         if (job.getTodo() != null) {
             webJob(job.getAskedBy(), job.getTodo(), words);
         } else {
@@ -96,8 +96,8 @@ public class PushNotifications {
         }
     }
 
-    public void webJobEnded(AppUser member, Todo todo, boolean done) {
-        webJob(member, todo, done ? "Hestia has finished this" : "Hestia couldn't finish this");
+    public void webJobEnded(AppUser member, Todo todo, boolean done, boolean foundPart) {
+        webJob(member, todo, done ? "Hestia has finished this" : foundPart ? "Hestia found part of this" : "Hestia couldn't finish this");
     }
 
     /** Not the runner's words: a website can choose them. */

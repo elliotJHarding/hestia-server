@@ -3,6 +3,7 @@ package com.harding.hestia.controller.area;
 import com.harding.hestia.dto.area.WebJobDtos.*;
 import com.harding.hestia.entity.user.AppUser;
 import com.harding.hestia.service.area.WebJobPlanService;
+import com.harding.hestia.service.area.WebJobQuestions;
 import com.harding.hestia.service.area.WebJobService;
 import com.harding.hestia.service.live.LiveTickets;
 import org.springframework.http.HttpStatus;
@@ -19,8 +20,10 @@ public class WebJobController {
     private final WebJobService jobs;
     private final WebJobPlanService plans;
     private final LiveTickets tickets;
+    private final WebJobQuestions questions;
 
-    public WebJobController(WebJobService jobs, WebJobPlanService plans, LiveTickets tickets) {
+    public WebJobController(WebJobService jobs, WebJobPlanService plans, LiveTickets tickets, WebJobQuestions questions) {
+        this.questions = questions;
         this.jobs = jobs;
         this.plans = plans;
         this.tickets = tickets;
@@ -56,6 +59,21 @@ public class WebJobController {
     WebJobView approve(@AuthenticationPrincipal AppUser member, @PathVariable UUID id) {
         MemberHousehold.of(member);
         return jobs.approve(member, id);
+    }
+
+    /** What the member answers to the questions of a page. */
+    @PostMapping("/web-jobs/{id}/answers")
+    WebJobView answer(@AuthenticationPrincipal AppUser member, @PathVariable UUID id, @RequestBody JobAnswersInput input) {
+        MemberHousehold.of(member);
+        questions.answer(member, id, input);
+        return jobs.get(member, id);
+    }
+
+    /** Starts a paused job again, with all that the member said. */
+    @PostMapping("/web-jobs/{id}/carry-on")
+    WebJobView carryOn(@AuthenticationPrincipal AppUser member, @PathVariable UUID id) {
+        MemberHousehold.of(member);
+        return jobs.carryOn(member, id);
     }
 
     @PostMapping("/web-jobs/{id}/stop")

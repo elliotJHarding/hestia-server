@@ -1,6 +1,7 @@
 package com.harding.hestia.controller.area;
 
 import com.harding.hestia.dto.area.WebJobDtos.*;
+import com.harding.hestia.service.area.WebJobQuestions;
 import com.harding.hestia.service.area.WebJobService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,9 +16,11 @@ import java.util.UUID;
 public class RunnerController {
 
     private final WebJobService jobs;
+    private final WebJobQuestions questions;
 
-    public RunnerController(WebJobService jobs) {
+    public RunnerController(WebJobService jobs, WebJobQuestions questions) {
         this.jobs = jobs;
+        this.questions = questions;
     }
 
     /** 204 when no job waits. */
@@ -51,6 +54,18 @@ public class RunnerController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void addStep(@AuthenticationPrincipal UUID householdId, @PathVariable UUID id, @RequestBody RunnerStep step) {
         jobs.addStep(householdId, id, step.text());
+    }
+
+    /** What a page asks and the brief does not say. The runner then looks at the status until nobody is asked any more. */
+    @PutMapping("/{id}/questions")
+    RunnerJobStatus ask(@AuthenticationPrincipal UUID householdId, @PathVariable UUID id, @RequestBody RunnerQuestions asked) {
+        return questions.ask(householdId, id, asked);
+    }
+
+    /** What the member said since the last time. Each word comes once. */
+    @PostMapping("/{id}/news")
+    RunnerNews takeNews(@AuthenticationPrincipal UUID householdId, @PathVariable UUID id) {
+        return new RunnerNews(questions.takeNews(householdId, id));
     }
 
     @PostMapping("/{id}/result")

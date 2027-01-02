@@ -21,9 +21,9 @@ public record JobQuestion(Kind kind, String text, List<String> options, List<Str
     public enum Kind { ONE_OF, SEVERAL_OF, YES_NO, DATE, TIME, AMOUNT, TEXT }
 
     private static final int LONGEST_TEXT = 120;
-    private static final int LONGEST_OPTION = 40;
+    private static final int LONGEST_OPTION = 60;
     private static final int LONGEST_BECAUSE = 60;
-    private static final int MOST_OPTIONS = 6;
+    private static final int MOST_OPTIONS = 10;
 
     public JobQuestion {
         kind = requireNonNullElse(kind, Kind.TEXT);
@@ -31,6 +31,11 @@ public record JobQuestion(Kind kind, String text, List<String> options, List<Str
         options = lines(options);
         suggested = lines(suggested);
         because = suggested.isEmpty() ? null : oneLine(because);
+    }
+
+    /** The same question with another guess. */
+    public JobQuestion guessing(List<String> guess, String why) {
+        return new JobQuestion(kind, text, options, guess, why);
     }
 
     /** Throws words that tell the agent what to correct. */

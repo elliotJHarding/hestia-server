@@ -6,6 +6,7 @@ import com.harding.hestia.entity.user.FamilyGroup;
 import com.harding.hestia.service.crypto.EncryptedTextConverter;
 import jakarta.persistence.*;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -19,6 +20,7 @@ import java.util.UUID;
  * browser and nothing else: it gets only the brief. A member read and approved it, or the job only looks things up.
  */
 @Entity
+@DynamicUpdate
 @Table(indexes = @Index(name = "idx_web_job_household", columnList = "household_uuid"))
 public class WebJob {
 
@@ -35,6 +37,8 @@ public class WebJob {
         NEEDS_MEMBER,
         DONE,
         FAILED,
+        /** The member did not answer in time. Nothing is lost: it starts again with what they said, when they want. */
+        PAUSED,
         /** A member stopped it. */
         STOPPED;
 
@@ -98,6 +102,33 @@ public class WebJob {
     private String result;
 
     @Column(nullable = false)
+    @ColumnDefault("false")
+    private boolean foundPart;
+
+    /** What a page asks and the brief does not say. Empty when nothing is open. */
+    @Convert(converter = JobQuestionsConverter.class)
+    @Column(columnDefinition = "text")
+    private List<JobQuestion> questions = List.of();
+
+    /** While the household's agent looks for the answers, the member sees no question yet. */
+    private Instant checkingSince;
+
+    /** What the member said since they approved the brief, one thing on each line. A job that starts again gets it all. */
+    @Convert(converter = EncryptedTextConverter.class)
+    @Column(columnDefinition = "text")
+    private String said;
+
+    /** The part of `said` that the runner does not have yet. */
+    @Convert(converter = EncryptedTextConverter.class)
+    @Column(columnDefinition = "text")
+    private String news;
+
+    /** What the sites of this job asked, one question on each line, after the site and a space. */
+    @Convert(converter = EncryptedTextConverter.class)
+    @Column(columnDefinition = "text")
+    private String askedBySites;
+
+    @Column(nullable = false)
     private Instant askedAt;
     private Instant startedAt;
     private Instant endedAt;
@@ -138,11 +169,13 @@ public class WebJob {
     }
 
     public void needMember(String signedTurn) {
+        dropQuestions();
         status = Status.NEEDS_MEMBER;
         turn = signedTurn;
     }
 
     public void goOn() {
+        dropQuestions();
         status = Status.WORKING;
         turn = null;
     }
@@ -152,16 +185,70 @@ public class WebJob {
     }
 
     public void addStep(String text, Instant now) {
-        String step = now.toEpochMilli() + " " + text;
-        steps = steps == null ? step : steps + "\n" + step;
+        steps = withLine(steps, now.toEpochMilli() + " " + text);
+    }
+
+    public void ask(String site, List<JobQuestion> asked, Instant now) {
+        questions = List.copyOf(asked);
+        checkingSince = now;
+        asked.forEach(question -> askedBySites = withLine(askedBySites, site + " " + question.text()));
+    }
+
+    /** The member must answer these. With none left, the job goes on. */
+    public void askMember(List<JobQuestion> open) {
+        questions = List.copyOf(open);
+        checkingSince = null;
+        status = open.isEmpty() ? Status.WORKING : Status.NEEDS_MEMBER;
+    }
+
+    /** Words of the member for the runner. */
+    public void tell(String line) {
+        said = withLine(said, line);
+        news = withLine(news, line);
+    }
+
+    public String takeNews() {
+        String taken = news;
+        news = null;
+        return taken;
+    }
+
+    public void pause(String what, Instant now) {
+        end(Status.PAUSED, what, now);
+    }
+
+    public void carryOn(Instant now) {
+        status = Status.WAITING;
+        askedAt = now;
+        startedAt = null;
+        endedAt = null;
+        result = null;
+        foundPart = false;
+        steps = null;
+        news = null;
+    }
+
+    private void dropQuestions() {
+        questions = List.of();
+        checkingSince = null;
+    }
+
+    private static String withLine(String lines, String line) {
+        return lines == null ? line : lines + "\n" + line;
     }
 
     public void end(Status how, String what, Instant now) {
         status = how;
         turn = null;
         watch = null;
+        dropQuestions();
         result = what;
         endedAt = now;
+    }
+
+    /** It did not reach its goal, but what it found helps the member. */
+    public void foundPart() {
+        foundPart = true;
     }
 
     public boolean isLost(Instant now) {
@@ -180,6 +267,13 @@ public class WebJob {
     public String getWatch() { return watch; }
     public List<String> getSteps() { return steps == null ? List.of() : steps.lines().toList(); }
     public String getResult() { return result; }
+    public boolean hasFoundPart() { return foundPart; }
+    public List<JobQuestion> getQuestions() { return questions; }
+    public Instant getCheckingSince() { return checkingSince; }
+    public boolean isChecking() { return checkingSince != null; }
+    public String getSaid() { return said; }
+    public boolean hasNews() { return news != null; }
+    public List<String> getAskedBySites() { return askedBySites == null ? List.of() : askedBySites.lines().toList(); }
     public Instant getAskedAt() { return askedAt; }
     public Instant getEndedAt() { return endedAt; }
 }

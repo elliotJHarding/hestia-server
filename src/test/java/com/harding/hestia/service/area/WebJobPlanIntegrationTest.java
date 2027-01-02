@@ -95,7 +95,7 @@ class WebJobPlanIntegrationTest extends BaseControllerTest {
     @Test
     void theAgentWritesTheJobAndAsksOnlyWhatItCouldNotFind() throws Exception {
         theAgent(planId -> tools.call("save_web_job_plan",
-                Map.of("planId", planId, "brief", BRIEF, "questions", List.of(
+                Map.of("planId", planId, "brief", BRIEF, "doneWhen", "the visit is booked", "lookedIn", "bills, 2 emails", "questions", List.of(
                         Map.of("kind", "ONE_OF", "text", "Who should do it?", "options", List.of("British Gas", "Someone local"),
                                 "suggested", List.of("British Gas"), "because", "last time"),
                         Map.of("kind", "AMOUNT", "text", "What is the most that you want to pay?")))));
@@ -103,7 +103,7 @@ class WebJobPlanIntegrationTest extends BaseControllerTest {
         start(alex).andExpect(status().isOk());
 
         await().atMost(Duration.ofSeconds(10)).until(() -> planOf(alex).get("state").asText().equals("READY"));
-        assertThat(planOf(alex).get("brief").asText()).isEqualTo(BRIEF);
+        assertThat(planOf(alex).get("brief").asText()).isEqualTo(BRIEF + "\nDone when: the visit is booked");
         JsonNode company = planOf(alex).at("/questions/0");
         assertThat(company.at("/options/1").asText()).isEqualTo("Someone local");
         assertThat(company.at("/suggested/0").asText()).isEqualTo("British Gas");
@@ -123,13 +123,25 @@ class WebJobPlanIntegrationTest extends BaseControllerTest {
             refusals.add(McpTestClient.textOf(result));
             refusals.add(McpTestClient.textOf(tools.callTool("start_web_job",
                     Map.of("chatId", UUID.randomUUID().toString(), "brief", BRIEF, "onlyLooksUp", true))));
-            tools.call("save_web_job_plan", Map.of("planId", planId, "brief", BRIEF));
+            tools.call("save_web_job_plan", Map.of("planId", planId, "brief", BRIEF, "doneWhen", "the visit is booked"));
         });
 
         start(alex);
 
         await().atMost(Duration.ofSeconds(10)).until(() -> planOf(alex).get("state").asText().equals("READY"));
         assertThat(refusals).hasSize(2).containsOnly("This task only reads, and saves the web job.");
+    }
+
+    @Test
+    void theAgentMustSayWhereItLookedBeforeItAsksTheMember() throws Exception {
+        List<String> refusals = new CopyOnWriteArrayList<>();
+        theAgent(planId -> refusals.add(McpTestClient.textOf(tools.callTool("save_web_job_plan", Map.of("planId", planId, "brief", BRIEF,
+                "doneWhen", "the visit is booked", "questions", List.of(Map.of("kind", "TEXT", "text", "What is your postcode?")))))));
+
+        start(alex);
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> !refusals.isEmpty());
+        assertThat(refusals.getFirst()).contains("lookedIn is required");
     }
 
     @Test
@@ -150,7 +162,7 @@ class WebJobPlanIntegrationTest extends BaseControllerTest {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            tools.call("save_web_job_plan", Map.of("planId", planId, "brief", BRIEF));
+            tools.call("save_web_job_plan", Map.of("planId", planId, "brief", BRIEF, "doneWhen", "the visit is booked"));
         });
 
         start(alex).andExpect(jsonPath("$.state").value("PREPARING"));

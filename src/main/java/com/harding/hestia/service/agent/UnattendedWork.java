@@ -9,6 +9,7 @@ import com.harding.hestia.repository.DailyReviewRepository;
 import com.harding.hestia.repository.MailTriageRepository;
 import com.harding.hestia.repository.PreferenceRepository;
 import com.harding.hestia.repository.QuestionRepository;
+import com.harding.hestia.repository.WebJobCheckRepository;
 import com.harding.hestia.repository.WebJobPlanRepository;
 import org.springframework.stereotype.Component;
 
@@ -35,16 +36,16 @@ public class UnattendedWork {
 
     /** A change to the household's structure, or work on a website, which can carry private facts out. */
     private static final Set<String> MEMBER_STARTED = Set.of("create_area", "update_area", "set_area_blocks",
-            "save_area_picture", "start_web_job");
+            "save_area_picture", "start_web_job", "tell_web_job");
     /**
      * An answer to a question becomes a fact, so an email must not choose what Hestia asks. Nor must an email write
      * on a member's own todo.
      */
     private static final Set<String> NOT_IN_A_TRIAGE = Set.of("save_calendar_note", "ask_member", "prepare_todo",
-            "save_preference");
+            "save_preference", "save_fact");
 
-    /** A plan can read an email, so it changes nothing in the household. */
-    private static final Pattern PLAN_TOOL = Pattern.compile("(get|list|search|read)_.*|guide|save_web_job_plan");
+    /** A plan can read an email, and a check reads a website's questions, so they change nothing in the household. */
+    private static final Pattern PLAN_TOOL = Pattern.compile("(get|list|search|read)_.*|guide|save_web_job_(plan|answers)");
     /** Longer than any plan runs. A restart can leave one behind. */
     private static final Duration LONGEST_PLAN = Duration.ofMinutes(10);
 
@@ -55,10 +56,12 @@ public class UnattendedWork {
     private final CalendarNoteRepository calendarNotes;
     private final PreferenceRepository preferences;
     private final WebJobPlanRepository plans;
+    private final WebJobCheckRepository checks;
 
     public UnattendedWork(MailTriageRepository triages, DailyReviewRepository reviews, ChatMessageRepository messages,
                           QuestionRepository questions, CalendarNoteRepository calendarNotes,
-                          PreferenceRepository preferences, WebJobPlanRepository plans) {
+                          PreferenceRepository preferences, WebJobPlanRepository plans, WebJobCheckRepository checks) {
+        this.checks = checks;
         this.triages = triages;
         this.reviews = reviews;
         this.messages = messages;
@@ -118,7 +121,9 @@ public class UnattendedWork {
     }
 
     private boolean isPlanRunning(UUID householdId) {
-        return plans.existsByTodo_Household_UuidAndStatusAndStartedAtAfter(householdId, Status.RUNNING, Instant.now().minus(LONGEST_PLAN));
+        Instant after = Instant.now().minus(LONGEST_PLAN);
+        return plans.existsByTodo_Household_UuidAndStatusAndStartedAtAfter(householdId, Status.RUNNING, after)
+                || checks.existsByJob_Household_UuidAndStatusAndStartedAtAfter(householdId, Status.RUNNING, after);
     }
 
     private boolean isTriageRunning(UUID householdId) {

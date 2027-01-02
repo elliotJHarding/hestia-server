@@ -44,9 +44,12 @@ final class ToolCallLabels {
             case "list_follow_ups" -> "Looking at what is still open";
             case "list_missing_logos" -> "Checking which logos are missing";
             case "list_preferences" -> "Checking what you like";
-            case "save_preference" -> "Remembering this";
+            case "list_facts" -> "Checking what it knows";
+            case "save_preference", "save_fact" -> "Remembering this";
             case "ask_member" -> "Asking a question on Home";
             case "start_web_job" -> "Opening the browser";
+            case "tell_web_job" -> "Telling the browser";
+            case "list_web_job_questions" -> "Checking what the site asks";
             default -> "Saving what it found";
         };
     }
@@ -97,7 +100,11 @@ final class ToolCallLabels {
             case "prepare_todo" -> "Prepared a todo";
             case "list_preferences" -> "Checked what you like";
             case "save_preference" -> remembered((PreferenceView) result);
+            case "list_facts" -> "Checked what it knows";
+            case "save_fact" -> "Remembered an answer";
             case "ask_member" -> "Asked a question on Home";
+            case "tell_web_job" -> "Passed your message to the browser";
+            case "list_web_job_questions" -> "Checked what the site asks";
             case "start_web_job" -> ((ChatJobStart) result).outcome() == ChatJobStart.Outcome.NEEDS_APPROVAL
                     ? "Prepared a job for the browser" : "Started the browser";
             default -> "Used " + tool.replace('_', ' ');

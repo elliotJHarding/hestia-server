@@ -24,8 +24,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import static com.harding.hestia.service.area.Fields.requiredLong;
-
 /**
  * Asks the household's agent to write a web job: it knows the household, and the browser agent does not. The member
  * waits for it, so a plan that takes too long or fails gives way to the plain form.
@@ -99,7 +97,10 @@ public class WebJobPlanService {
             throw new IllegalArgumentException("Give at most %d questions.".formatted(MOST_QUESTIONS));
         }
         questions.forEach(JobQuestion::check);
-        plan.write(requiredLong("brief", input.brief()), questions);
+        if (!questions.isEmpty()) {
+            Fields.required("lookedIn", input.lookedIn());
+        }
+        plan.write(WebJobService.briefWithGoal(input.brief(), input.doneWhen()), questions);
         return Map.of("saved", true);
     }
 

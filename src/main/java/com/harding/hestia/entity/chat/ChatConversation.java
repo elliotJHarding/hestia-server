@@ -43,7 +43,10 @@ public class ChatConversation {
     @Enumerated(EnumType.STRING)
     private ChatTask task;
 
-    /** True once the agent searched or read mail while this chat waited. An email can then speak through the chat. */
+    /**
+     * True once the agent read mail while this chat waited, or got the result of a job in which the browser was signed in.
+     * Both can hold private facts and the words of others.
+     */
     @Column(nullable = false)
     @ColumnDefault("false")
     private boolean mailRead;
@@ -126,6 +129,15 @@ public class ChatConversation {
 
     public void mailWasRead() {
         mailRead = true;
+    }
+
+    public void wordsOfOthersWereRead() {
+        mailRead = true;
+    }
+
+    /** When the member wrote what the agent last replied to. All that came later is new to the agent. */
+    public Instant lastAgentReplyAt() {
+        return messages.stream().filter(ChatMessage::isAgentsOwnReply).map(ChatMessage::getCreatedAt).max(Instant::compareTo).orElse(Instant.EPOCH);
     }
 
     public String a2aContextId() {
